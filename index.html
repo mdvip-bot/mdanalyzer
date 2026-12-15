@@ -590,6 +590,7 @@
   <div class="mhead"><b>Pre-trade check</b><button class="btn" data-close aria-label="Close">✕</button></div>
   <div class="card" id="guardBody"></div><div class="btns"><button class="btn primary" id="guardGo">Place on chart</button><button class="btn" data-close>Cancel</button></div></div></div>
 <div id="toast" role="status" hidden></div>
+<div id="pushBar" hidden style="position:fixed;left:12px;right:12px;bottom:calc(var(--nav,0px) + 70px + env(safe-area-inset-bottom));z-index:119;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 10px 30px #0f172a40;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:180px"><b>🔔 Get new signals instantly</b><br><span class="muted small">Turn on alerts so you are notified the moment a signal is published.</span></span><button class="btn primary" id="pushGo" type="button">Turn on</button><button class="btn" id="pushNo" type="button">Later</button></div>
 <div id="backdrop"></div>
 <nav class="mobile" aria-label="Main navigation">
   <button data-nav="chart" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 15l3-4 3 2 5-6"/></svg><span>Chart</span></button>
@@ -2371,56 +2372,85 @@ function requestAuto(){
 }
 
 /* ---- Chrome push alerts for new signals (FCM) + open signal on chart ---- */
-const VAPID_KEY = 'PASTE_YOUR_WEB_PUSH_CERTIFICATE_KEY_HERE';   // Firebase Console > Project settings > Cloud Messaging > Web Push certificates
-let fcmMsg = null, wantSignalId = new URLSearchParams(location.search).get('signal') || '';
-const pushOk = () => 'serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window;
+const VAPID_KEY = 'BJv8sp-KhhNP5z8a0UtWrVy09AZjdtHziE4LvFOPNpCMfjoEafDqkxDSxSOChiEq1Uzf_60W-F6eqOjC_MVfLvE';   // Firebase Console > Project settings > Cloud Messaging > Web Push certificates
+let fcmMsg = null, swReg = null, wantSignalId = new URLSearchParams(location.search).get('signal') || '';
+const hasNotif = () => typeof Notification !== 'undefined';
+const perm = () => hasNotif() ? Notification.permission : 'unsupported';
+const pushOk = () => 'serviceWorker' in navigator && hasNotif() && 'PushManager' in window;
+const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+function pushHelp(){
+  if(IOS && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches))
+    return 'iPhone: tap Share > Add to Home Screen, then open the site from that icon and turn alerts on there.';
+  return 'This browser cannot show push alerts. Open the site in Chrome (not inside Facebook/Instagram/Telegram).';
+}
 function paintPush(){
-  const b = $('pushBtn'); if(!b) return;
-  b.hidden = !(user && isVipActive() && pushOk() && Notification.permission !== 'denied');
-  b.textContent = Notification.permission === 'granted' ? '🔔 Signal alerts: ON' : '🔔 Enable signal alerts';
+  try{
+    const b = $('pushBtn'), bar = $('pushBar'), vip = !!(user && isVipActive()), p = perm();
+    if(b){ b.hidden = !vip || p === 'denied'; b.textContent = p === 'granted' ? '🔔 Signal alerts: ON' : '🔔 Enable signal alerts'; }
+    let dismissed = false; try{ dismissed = sessionStorage.getItem('pushBarX') === '1'; }catch{}
+    if(bar) bar.hidden = !(vip && p === 'default' && !dismissed && !VAPID_KEY.startsWith('PASTE'));
+  }catch(e){ console.warn('paintPush', e); }
+}
+async function registerSW(){
+  if(swReg || !('serviceWorker' in navigator)) return swReg;
+  try{ swReg = await navigator.serviceWorker.register('firebase-messaging-sw.js'); await navigator.serviceWorker.ready; }catch(e){ console.warn('SW', e); }
+  return swReg;
 }
 async function enablePush(){
-  if(!pushOk()) return toast('This browser does not support notifications.');
-  if(!isVipActive()) return toast('Signal alerts are for active VIP members.');
-  if(VAPID_KEY.startsWith('PASTE')) return toast('Admin: add the VAPID key in index.html first.');
   try{
-    const perm = await Notification.requestPermission();
-    if(perm !== 'granted'){ paintPush(); return toast('Notifications were blocked. Allow them in Chrome site settings.'); }
+    if(!user || !isVipActive()) return toast('Signal alerts are for active VIP members.');
+    if(!pushOk()) return toast(pushHelp(), 8000);
+    if(VAPID_KEY.startsWith('PASTE')) return toast('Admin: add the VAPID key in index.html first.', 6000);
+    const r = await Notification.requestPermission();
+    if(r !== 'granted'){ paintPush(); return toast('Notifications are blocked. Allow them in the browser site settings (lock icon).', 6000); }
     const M = await import(FB_BASE+'firebase-messaging.js');
-    const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
-    await navigator.serviceWorker.ready;
+    if(!(await M.isSupported())) return toast(pushHelp(), 8000);
+    const reg = await registerSW(); if(!reg) return toast('Could not start the notification service worker (needs HTTPS).', 6000);
     fcmMsg = fcmMsg || M.getMessaging(fb.A.getApp());
     const tok = await M.getToken(fcmMsg, {vapidKey:VAPID_KEY, serviceWorkerRegistration:reg});
-    if(tok) await fb.Fs.updateDoc(userRef(), {fcmTokens:fb.Fs.arrayUnion(tok)});
-    paintPush(); toast('Signal alerts are ON for this browser.');
-  }catch(e){ console.warn(e); toast('Could not enable alerts: '+(e.code || e.message)); }
+    if(!tok) throw new Error('no token');
+    await fb.Fs.updateDoc(userRef(), {fcmTokens:fb.Fs.arrayUnion(tok)});
+    paintPush(); toast('Signal alerts are ON for this device.');
+  }catch(e){ console.warn(e); paintPush(); toast('Could not enable alerts: '+(e.code || e.message), 7000); }
 }
 $('pushBtn').onclick = enablePush;
-// already allowed before? refresh the token silently on login
-async function refreshPush(){
-  if(!pushOk() || Notification.permission !== 'granted' || !user || !isVipActive() || VAPID_KEY.startsWith('PASTE')) return;
-  enablePush().catch(() => {});
+$('pushGo').onclick = enablePush;
+$('pushNo').onclick = () => { try{ sessionStorage.setItem('pushBarX','1'); }catch{} paintPush(); };
+// permission already granted earlier: register the worker and refresh the token silently on every login
+function refreshPush(){
+  paintPush();
+  if(pushOk() && perm() === 'granted' && user && isVipActive() && !VAPID_KEY.startsWith('PASTE')) enablePush();
 }
 // open a signal on the chart (from ?signal=ID or a notification click)
 function openSignalById(id){
   if(!id) return false;
-  if(!user){ pendingSignals = false; openAuth('Log in to view VIP signals'); return false; }
+  if(!user){ openAuth('Log in to view VIP signals'); wantSignalId = id; return false; }
   if(!isVipActive()) return false;
   const s = sigDocs.find(x => x.id === id);
   if(!s) return false;
-  wantSignalId = ''; history.replaceState(null, '', location.pathname);
+  wantSignalId = ''; try{ history.replaceState(null, '', location.pathname); }catch{}
   loadSignal(s); return true;
 }
-setInterval(() => { if(wantSignalId && sigState === 'live' && user && acctData) openSignalById(wantSignalId); }, 700);
+let askedLogin = false;
+setInterval(() => {
+  if(!wantSignalId) return;
+  if(!user){ if(!askedLogin && fb){ askedLogin = true; openAuth('Log in to view the signal'); } return; }
+  if(sigState === 'live' && acctData) openSignalById(wantSignalId);
+}, 700);
 if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
-  if(e.data && e.data.type === 'OPEN_SIGNAL'){ wantSignalId = e.data.id; }
+  if(e.data && e.data.type === 'OPEN_SIGNAL') wantSignalId = e.data.id;
 });
-// tab open but in background: show a system notification too
-function systemSignalAlert(s){
-  if(!pushOk() || Notification.permission !== 'granted' || !document.hidden) return;
-  navigator.serviceWorker.getRegistration().then(r => r && r.showNotification('New signal: '+s.pair+' '+s.dir,
-    {body:(s.tf ? s.tf+' · ' : '')+'Tap to view it on the chart', tag:'sig-'+s.id, data:{signalId:s.id}}));
+// signal arrives while this page is open: system notification when the tab is hidden (works without the server)
+async function systemSignalAlert(s){
+  try{
+    if(perm() !== 'granted' || !document.hidden) return;
+    const opts = {body:(s.tf ? s.tf+' · ' : '')+'Tap to view it on the chart', tag:'sig-'+s.id, data:{signalId:s.id}};
+    const r = swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
+    if(r) r.showNotification('New signal: '+s.pair+' '+s.dir, opts);
+    else{ const n = new Notification('New signal: '+s.pair+' '+s.dir, opts); n.onclick = () => { focus(); wantSignalId = s.id; n.close(); }; }
+  }catch(e){ console.warn(e); }
 }
+if(pushOk()) registerSW();
 
 /* ---- top navigation: Chart, Signals and News ---- */
 $('hnav').addEventListener('click', e => {

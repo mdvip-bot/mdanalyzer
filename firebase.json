@@ -1,0 +1,4 @@
+{
+  "hosting": { "public": "public", "ignore": ["firebase.json", "**/.*"] },
+  "functions": [ { "source": "functions", "codebase": "default" } ]
+}

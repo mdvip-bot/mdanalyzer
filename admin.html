@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#ffffff">
+<title>MD AUTO ANALYZER · Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M5 23l7-8 5 4 10-11' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f8fafc;--panel:#fff;--raise:#f1f5f9;--line:#e2e8f0;--ink:#090d16;--text:#111827;--muted:#475569;--blue:#2563eb;--blue2:#1d4ed8;--tint:#eff6ff;
+--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;--sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+--sidebar-w:230px}
+*{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
+html,body{background:var(--bg);color:var(--text);font:13px/1.45 var(--sans)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:1px solid transparent;border-radius:8px;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+button:hover{background:var(--raise)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+input,select,textarea{width:100%;min-height:38px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff}
+textarea{min-height:70px;resize:vertical}
+label{display:block;font-size:11.5px;font-weight:600;color:var(--muted)}label>*{margin-top:4px;font-weight:400;color:var(--text)}
+.btn{border-color:#cbd5e1;background:#fff;min-height:34px;padding:4px 13px;font-weight:600}
+.btn:hover{border-color:#94a3b8}.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}.btn.primary:hover{background:var(--blue2);border-color:var(--blue2)}
+.btn.blue{background:var(--blue);border-color:var(--blue);color:#fff}.btn.blue:hover{background:var(--blue2)}
+.btn.sm{min-height:28px;padding:2px 10px;font-size:12px}.btn.danger{border-color:var(--ink);color:var(--ink)}.btn.danger:hover{background:var(--ink);color:#fff}
+.brand{font-weight:800;font-size:15px;letter-spacing:.07em;color:var(--ink)}.brand span{color:var(--blue)}.brand small{font-weight:600;color:var(--muted);letter-spacing:0;margin-left:8px}
+
+/* ---- LAYOUT: SIDEBAR + CONTENT ---- */
+#app{display:flex;min-height:100vh}
+.sidebar{width:var(--sidebar-w);flex-shrink:0;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto;padding:14px 10px;z-index:30}
+.sidebar .brand{font-size:14px;padding:4px 8px 14px;border-bottom:1px solid var(--line);margin-bottom:10px;white-space:nowrap}
+.sidebar nav{display:flex;flex-direction:column;gap:2px;flex:1}
+.sidebar nav button{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:9px;font-weight:600;color:var(--muted);text-align:left;width:100%;white-space:nowrap;font-size:13px}
+.sidebar nav button:hover{background:var(--raise);color:var(--text)}
+.sidebar nav button[aria-selected="true"]{background:var(--tint);color:var(--blue2)}
+.sidebar nav .pill{margin-left:auto;font-size:10px;padding:1px 8px}
+.sidebar .who{display:flex;flex-direction:column;gap:8px;padding:12px 8px 4px;border-top:1px solid var(--line);margin-top:10px;font-size:11.5px;color:var(--muted)}
+.sidebar .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.main-wrap{flex:1;min-width:0;display:flex;flex-direction:column}
+.mobile-bar{display:none;align-items:center;gap:10px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:25}
+.mobile-bar .brand{font-size:14px}
+.mobile-bar .sp{flex:1}
+.hamburger{display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:8px}
+.hamburger span{display:block;width:20px;height:2px;background:var(--ink);border-radius:2px;transition:.2s}
+.sidebar-backdrop{display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:29}
+main{max-width:1100px;margin:0 auto;padding:16px;width:100%}
+
+h2{font-size:16px;color:var(--ink);margin-bottom:10px}h3{font-size:13px;color:var(--ink)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.w{grid-column:1/-1}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.bar .sp{flex:1}.bar input{max-width:260px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{border:1px solid var(--line);border-radius:999px;padding:2px 13px;min-height:28px;font-weight:600;color:var(--muted);background:#fff}
+.seg button[aria-pressed="true"]{border-color:var(--blue);background:var(--blue);color:#fff}
+.muted{color:var(--muted)}.small{font-size:11.5px}.mono{font-family:var(--mono)}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.pill.active,.pill.on{background:var(--tint);color:var(--blue2);border-color:#bfdbfe}.pill.expired{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pill.none,.pill.off{background:var(--raise);color:var(--muted)}.pill.tp{background:var(--blue);color:#fff;border-color:var(--blue)}
+.dir{font:700 11px var(--mono);padding:3px 10px;border-radius:999px;color:#fff}.dir.BUY{background:var(--blue)}.dir.SELL{background:var(--ink)}
+.sig{border-left:4px solid var(--ink)}.sig.BUY{border-left-color:var(--blue)}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.top .sp{flex:1}.top select{width:auto;min-height:30px}
+.lv{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0;font:600 13px var(--mono);color:var(--ink)}.lv span{font:600 10px var(--sans);color:var(--muted);display:block;text-transform:uppercase;letter-spacing:.05em}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:820px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:11px;color:var(--muted);font-weight:600}
+td .u{font:11px var(--mono);color:var(--muted);overflow-wrap:anywhere;max-width:150px}
+.empty{text-align:center;color:var(--muted);padding:24px}
+.chk{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;font-weight:500;color:var(--text)}
+.chk input{width:auto;min-height:0;margin:0}
+.radios{display:flex;gap:10px;flex-wrap:wrap}.radios label{flex:1 1 220px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--text);font-weight:600;cursor:pointer}
+.radios label:has(input:checked){border-color:var(--blue);background:var(--tint)}.radios input{width:auto;min-height:0;margin-right:6px}
+details summary{cursor:pointer;color:var(--blue2);font-weight:600;font-size:12px}
+pre{background:var(--ink);color:#e2e8f0;border-radius:12px;padding:12px;overflow-x:auto;font:11.5px/1.5 var(--mono);margin-top:8px}
+dialog{margin:auto;width:min(460px,94vw);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 24px 70px #0f172a40}
+dialog::backdrop{background:rgba(15,23,42,.45)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:200;background:var(--ink);color:#fff;border-radius:999px;padding:9px 18px;max-width:90vw}
+.gate{min-height:100vh;display:grid;place-items:center;padding:16px;background:radial-gradient(800px 480px at 12% 8%,#2563eb26,transparent 62%),var(--bg)}
+.gbox{width:min(400px,100%);background:#fff;border:1px solid var(--line);border-radius:22px;padding:26px;box-shadow:0 30px 80px #0f172a2e}
+.gbox .brand{margin-bottom:4px}.gbox form{display:grid;gap:10px;margin-top:14px}.err{color:var(--ink);font-weight:600;margin-top:8px}
+
+/* ---- RESPONSIVE: sidebar collapses to drawer ---- */
+@media (max-width:860px){
+  .sidebar{position:fixed;left:0;top:0;bottom:0;transform:translateX(-100%);transition:transform .25s ease;box-shadow:0 0 40px rgba(0,0,0,.15)}
+  .sidebar.open{transform:translateX(0)}
+  .sidebar-backdrop.show{display:block}
+  .mobile-bar{display:flex}
+  main{padding:12px}
+  .grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+}
+@media (max-width:520px){
+  .grid{grid-template-columns:1fr}
+  .top{flex-direction:column;align-items:stretch}
+  .top .sp{display:none}
+  .top select{width:100%}
+  .bar input{max-width:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ========== AUTH GATE ========== -->
+<div class="gate" id="gate"><div class="gbox">
+  <div class="brand"><span>MD</span> AUTO ANALYZER<small>Admin</small></div>
+  <p class="muted" id="gMsg">Sign in with an admin account to continue.</p>
+  <form id="gForm"><input name="email" type="email" placeholder="Admin email" autocomplete="email" required><input name="pw" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button class="btn primary">Sign in</button><button type="button" class="btn" id="gGoogle">Continue with Google</button></form>
+  <button class="btn" id="gOut" hidden style="margin-top:12px">Sign out</button>
+  <p class="err small" id="gErr" role="alert"></p>
+</div></div>
+
+<!-- ========== APP ========== -->
+<div id="app" hidden>
+
+  <!-- sidebar backdrop (mobile) -->
+  <div class="sidebar-backdrop" id="sbBackdrop"></div>
+
+  <!-- sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><span>MD</span> AUTO ANALYZER<small>Admin</small></div>
+    <nav role="tablist" id="tabs">
+      <button role="tab" data-t="signals" aria-selected="true">📈 Signals</button>
+      <button role="tab" data-t="vip" aria-selected="false">⭐ VIP Members</button>
+      <button role="tab" data-t="members" aria-selected="false">👥 Members</button>
+      <button role="tab" data-t="notifs" aria-selected="false">🔔 Notifications</button>
+      <button role="tab" data-t="payments" aria-selected="false">💳 Payments <span class="pill active" id="payBadge" hidden>0</span></button>
+    </nav>
+    <div class="who">
+      <span id="me"></span>
+      <button class="btn sm" id="out">Sign out</button>
+    </div>
+  </aside>
+
+  <!-- main content -->
+  <div class="main-wrap">
+    <div class="mobile-bar">
+      <button class="hamburger" id="hamburger" aria-label="Toggle navigation"><span></span><span></span><span></span></button>
+      <div class="brand"><span>MD</span> AUTO ANALYZER<small>Admin</small></div>
+      <span class="sp"></span>
+      <button class="btn sm" id="mOut">Sign out</button>
+    </div>
+
+    <main>
+      <!-- ============ SIGNALS ============ -->
+      <section id="t-signals">
+        <form id="sf" class="card"><h2 id="sfTitle">Publish a signal</h2><div class="grid">
+          <label>Pair<input name="pair" list="pairs" placeholder="XAU/USD" required></label>
+          <label>Direction<select name="direction"><option>BUY</option><option>SELL</option></select></label>
+          <label>Timeframe<select name="timeframe"><option>1m</option><option>5m</option><option>15m</option><option selected>1H</option><option>4H</option><option>1D</option><option>1W</option></select></label>
+          <label>Status<select name="status"></select></label>
+          <label>Entry<input name="entry" inputmode="decimal" required></label><label>Stop loss<input name="stopLoss" inputmode="decimal" required></label>
+          <label>TP1<input name="tp1" inputmode="decimal" required></label><label>TP2 (optional)<input name="tp2" inputmode="decimal"></label>
+          <label class="w">Note<textarea name="note" placeholder="Reason, risk advice, what to watch"></textarea></label></div>
+          <div class="bar" style="margin:10px 0 0"><button class="btn primary" id="sfGo">Publish signal</button><button type="button" class="btn" id="sfCancel" hidden>Cancel edit</button><span class="muted small" id="sfErr"></span></div>
+          <datalist id="pairs"></datalist></form>
+        <div class="bar"><h2 style="margin:0">All signals</h2><span class="muted small" id="sigCount"></span></div>
+        <div id="sigList"></div>
+      </section>
+
+      <!-- ============ VIP MEMBERS ============ -->
+      <section id="t-vip" hidden>
+        <div class="bar"><div class="seg" id="vipSeg"><button data-f="all" aria-pressed="true">All VIP</button><button data-f="active" aria-pressed="false">Active</button><button data-f="expired" aria-pressed="false">Expired</button></div><span class="sp"></span><button class="btn blue" id="vipAdd">Add VIP</button></div>
+        <div class="card tw" style="padding:0"><table><thead><tr><th>Member</th><th>Status</th><th>Started</th><th>Expires</th><th>Actions</th></tr></thead><tbody id="vipBody"></tbody></table></div>
+        <p class="muted small">Expired VIPs are switched to <b>isVip: false</b> / <b>vipStatus: "expired"</b> automatically (on load and every 30 seconds while this page is open). Their details and VIP history stay in this list.</p>
+      </section>
+
+      <!-- ============ MEMBERS ============ -->
+      <section id="t-members" hidden>
+        <div class="bar"><input id="mQ" type="search" placeholder="Search name, email or UID" aria-label="Search members"><div class="seg" id="mSeg"><button data-f="all" aria-pressed="true">All</button><button data-f="online" aria-pressed="false">Online</button><button data-f="vip" aria-pressed="false">VIP</button><button data-f="std" aria-pressed="false">Standard</button></div><span class="sp"></span><button class="btn sm" id="resetAll">Reset credits for all standard members</button><span class="muted small" id="mCount"></span></div>
+        <div class="card tw" style="padding:0"><table><thead><tr><th>Name</th><th>Email / UID</th><th>Provider</th><th>VIP</th><th>Credits</th><th>Last login</th><th>Presence</th><th></th></tr></thead><tbody id="mBody"></tbody></table></div>
+      </section>
+
+      <!-- ============ NOTIFICATIONS ============ -->
+      <section id="t-notifs" hidden>
+        <form id="nf" class="card"><h2>Send an update</h2><div class="grid">
+          <label class="w">Title<input name="title" maxlength="120" required></label><label class="w">Message<textarea name="message" maxlength="600" required></textarea></label></div>
+          <h3 style="margin:12px 0 8px">Audience</h3>
+          <div class="radios"><label><input type="radio" name="mode" value="all" checked>All logged-in members<div class="muted small" style="font-weight:400">targetMode "all" · shown to every member who is logged in</div></label>
+          <label><input type="radio" name="mode" value="selected_vip">Selected logged-in VIP members<div class="muted small" style="font-weight:400">targetMode "selected_vip" · only the VIPs you tick below</div></label></div>
+          <div id="vipPick" hidden style="margin-top:10px"><label class="chk" style="background:var(--tint);font-weight:700"><input type="checkbox" id="pickAll">Select all logged-in VIPs</label><div id="pickList"></div></div>
+          <div class="bar" style="margin:12px 0 0"><button class="btn primary" id="nfGo">Send notification</button><span class="muted small" id="nfErr"></span></div></form>
+        <h2>Sent history</h2><div id="nList"></div>
+      </section>
+
+      <!-- ============ PAYMENTS ============ -->
+      <section id="t-payments" hidden>
+        <div class="bar"><div class="seg" id="paySeg"><button data-f="pending" aria-pressed="true">Pending</button><button data-f="approved" aria-pressed="false">Approved</button><button data-f="rejected" aria-pressed="false">Rejected</button><button data-f="all" aria-pressed="false">All</button></div><span class="sp"></span><span class="muted small" id="payCount"></span></div>
+        <div id="payList"></div>
+        <p class="muted small">Approving a payment turns VIP on (or extends it) for that member automatically. Prices and payment details are set at the top of vip.html.</p>
+      </section>
+
+      <details class="card"><summary>Security rules (copy into Firebase Console → Firestore → Rules)</summary><pre id="rules"></pre></details>
+    </main>
+  </div>
+</div>
+
+<dialog id="vd"><form method="dialog" id="vf"><h2 id="vTitle">Add VIP</h2>
+  <label>Member (pick a registered member, or type an email / UID)<input id="vWho" list="vUsers" autocomplete="off"></label><datalist id="vUsers"></datalist>
+  <p class="muted small" style="margin:12px 0 6px" id="vBase">Expiry date</p>
+  <div class="seg" id="vDur"><button type="button" data-d="7">7 Days</button><button type="button" data-d="30">1 Month (30d)</button><button type="button" data-d="90">3 Months (90d)</button></div>
+  <label style="margin-top:10px">Custom expiry (your local time)<input type="datetime-local" id="vUntil"></label>
+  <div class="bar" style="margin:14px 0 0"><button class="btn blue" id="vSave">Save VIP</button><button class="btn" value="cancel">Cancel</button></div></form></dialog>
+<div id="toast" hidden role="status"></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,collection,doc,addDoc,setDoc,updateDoc,deleteDoc,onSnapshot,query,orderBy,limit,serverTimestamp,arrayUnion} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const ADMIN_EMAILS = ["mdanalyzerhtto@gmail.com"];
+const ADMIN_UIDS   = ["3BamPOOJCoW6KKvgv97laF6t4mI2"];
+
+const FIREBASE_CONFIG = {apiKey:"AIzaSyD1qdVVbnZaupb64g31GcouHNs1cA_6YG4",authDomain:"mdanalyzer-e7564.firebaseapp.com",projectId:"mdanalyzer-e7564",
+  storageBucket:"mdanalyzer-e7564.firebasestorage.app",messagingSenderId:"104236654213",appId:"1:104236654213:web:81e754c12bc970db8a53ec",measurementId:"G-RWPPF5YPMS"};
+const app = initializeApp(FIREBASE_CONFIG), auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id), DAY = 864e5, STATUSES = ['Active','TP1 Hit','TP2 Hit','SL Hit','Closed'];
+const PAIRS = 'XAU/USD XAG/USD BTC/USD EUR/USD GBP/USD USD/JPY USD/CHF AUDUSD USD/CAD NZD/USD EUR/JPY GBP/JPY EUR/GBP AUD/JPY'.split(' ');
+$('pairs').replaceChildren(...PAIRS.map(p => new Option(p)));
+$('sf').status.replaceChildren(...STATUSES.map(s => new Option(s)));
+
+/* ---------- sidebar toggle ---------- */
+const sidebar = $('sidebar'), backdrop = $('sbBackdrop');
+const closeSidebar = () => { sidebar.classList.remove('open'); backdrop.classList.remove('show'); };
+$('hamburger').onclick = () => { sidebar.classList.toggle('open'); backdrop.classList.toggle('show'); };
+backdrop.onclick = closeSidebar;
+
+/* ---------- helpers ---------- */
+const h = (t, c, ...k) => { const n = document.createElement(t); if(c) n.className = c; k.flat().forEach(x => x != null && n.append(x.nodeType ? x : document.createTextNode(x))); return n; };
+const ms = v => !v ? 0 : typeof v === 'number' ? (v < 1e11 ? v*1000 : v) : typeof v === 'string' ? (Date.parse(v) || 0) : v.toMillis ? v.toMillis() : v.seconds ? v.seconds*1000 : 0;
+const fT = t => t ? new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
+const fD = t => t ? new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+const toLocal = t => new Date(t - new Date(t).getTimezoneOffset()*6e4).toISOString().slice(0,16);
+const num = v => { const n = Number(String(v).replace(/,/g,'')); return Number.isFinite(n) && n > 0 ? n : 0; };
+let tT; const toast = m => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tT); tT = setTimeout(() => t.hidden = true, 3500); };
+const fail = e => toast('Failed: ' + (e.code || e.message));
+const vipState = u => { const ex = ms(u.vipExpiresAt);
+  if(u.isVip === true && !(ex && ex <= Date.now())) return 'active';
+  if(u.isVip === true || u.vipStatus === 'expired') return 'expired';
+  return u.vipStatus === 'revoked' ? 'revoked' : 'none'; };
+const online = u => u.isOnline === true && Date.now() - ms(u.lastSeenAt) < 18e4;
+const pill = (s, label) => h('span','pill ' + (s === 'revoked' ? 'none' : s), label);
+const VLBL = {active:'Active VIP', expired:'Expired VIP', revoked:'Revoked', none:'Standard'};
+
+/* ---------- auth gate ---------- */
+let admin = null, unsubs = [], expT = null, users = [], signals = [], notifs = [], pays = [];
+const allowed = u => ADMIN_UIDS.includes(u.uid) || (u.emailVerified && ADMIN_EMAILS.map(e => e.toLowerCase()).includes((u.email || '').toLowerCase()));
+$('gForm').onsubmit = async e => { e.preventDefault(); $('gErr').textContent = '';
+  try{ await signInWithEmailAndPassword(auth, e.target.email.value.trim(), e.target.pw.value); }catch(x){ $('gErr').textContent = 'Sign-in failed: ' + (x.code || x.message); } };
+$('gGoogle').onclick = async () => { try{ await signInWithPopup(auth, new GoogleAuthProvider()); }catch(x){ $('gErr').textContent = 'Sign-in failed: ' + (x.code || x.message); } };
+$('gOut').onclick = $('out').onclick = $('mOut').onclick = () => signOut(auth);
+onAuthStateChanged(auth, u => {
+  unsubs.forEach(f => f()); unsubs = []; clearInterval(expT); admin = null;
+  $('app').hidden = true; $('gate').hidden = false; $('gOut').hidden = !u; $('gForm').hidden = !!u;
+  closeSidebar();
+  if(!u){ $('gMsg').textContent = 'Sign in with an admin account to continue.'; return; }
+  if(!allowed(u)){ $('gMsg').textContent = 'Access denied. This account is not on the admin list.';
+    $('gErr').textContent = 'Signed in as ' + (u.email || '—') + (u.emailVerified ? '' : ' (email not verified)') + ' · UID ' + u.uid + '. Add it to ADMIN_EMAILS or ADMIN_UIDS in admin.html.'; return; }
+  admin = u; $('gate').hidden = true; $('app').hidden = false; $('me').textContent = u.email || u.uid; start();
+});
+
+/* ---------- tabs ---------- */
+$('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+  ['signals','vip','members','notifs','payments'].forEach(t => $('t-' + t).hidden = t !== b.dataset.t);
+  if(window.innerWidth <= 860) closeSidebar(); };
+const seg = (id, set) => $(id).onclick = e => { const b = e.target.closest('[data-f]'); if(!b) return;
+  $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); set(b.dataset.f); };
+
+function start(){
+  const L = (q, fn, err) => unsubs.push(onSnapshot(q, fn, e => toast('Listener error: ' + (e.code || e.message))));
+  L(query(collection(db,'signals'), orderBy('createdAt','desc'), limit(200)), s => { signals = s.docs.map(d => ({id:d.id, ...d.data({serverTimestamps:'estimate'})})); rSig(); });
+  L(collection(db,'users'), s => { users = s.docs.map(d => ({...d.data({serverTimestamps:'estimate'}), id:d.id}));
+    users.sort((a,b) => ms(b.lastLoginAt) - ms(a.lastLoginAt)); expire(); rVip(); rMem(); rPick(); rNot(); });
+  L(query(collection(db,'notifications'), orderBy('createdAt','desc'), limit(100)), s => { notifs = s.docs.map(d => ({id:d.id, ...d.data({serverTimestamps:'estimate'})})); rNot(); });
+  L(query(collection(db,'payments'), orderBy('createdAt','desc'), limit(200)), s => { pays = s.docs.map(d => ({id:d.id, ...d.data({serverTimestamps:'estimate'})})); rPay(); });
+  expT = setInterval(() => { expire(); rVip(); rMem(); rPick(); }, 30000);
+}
+
+/* ================= 1. SIGNALS ================= */
+let editId = '';
+const sf = $('sf');
+function resetSf(){ editId = ''; sf.reset(); $('sfTitle').textContent = 'Publish a signal'; $('sfGo').textContent = 'Publish signal'; $('sfCancel').hidden = true; $('sfErr').textContent = ''; }
+$('sfCancel').onclick = resetSf;
+sf.onsubmit = async e => { e.preventDefault();
+  const f = sf.elements, d = {pair:f.pair.value.trim().toUpperCase(), direction:f.direction.value, timeframe:f.timeframe.value, status:f.status.value,
+    entry:num(f.entry.value), stopLoss:num(f.stopLoss.value), tp1:num(f.tp1.value), tp2:num(f.tp2.value) || null, note:f.note.value.trim()};
+  const dir = d.direction === 'BUY' ? 1 : -1, bad = !d.pair ? 'Enter a pair.' : !(d.entry && d.stopLoss && d.tp1) ? 'Entry, stop loss and TP1 must be numbers above 0.'
+    : (d.entry - d.stopLoss)*dir <= 0 ? 'For ' + d.direction + ', stop loss must be ' + (dir > 0 ? 'below' : 'above') + ' entry.'
+    : (d.tp1 - d.entry)*dir <= 0 ? 'TP1 must be ' + (dir > 0 ? 'above' : 'below') + ' entry.' : d.tp2 && (d.tp2 - d.tp1)*dir <= 0 ? 'TP2 must be beyond TP1.' : '';
+  $('sfErr').textContent = bad; if(bad) return;
+  $('sfGo').disabled = true;
+  try{
+    if(editId){ await updateDoc(doc(db,'signals',editId), {...d, updatedAt:serverTimestamp()}); toast('Signal updated.'); }
+    else{ await addDoc(collection(db,'signals'), {...d, published:true, createdAt:serverTimestamp(), updatedAt:serverTimestamp(), createdBy:admin.email || admin.uid}); toast('Signal published.'); }
+    resetSf();
+  }catch(x){ fail(x); } finally{ $('sfGo').disabled = false; }
+};
+function rSig(){
+  $('sigCount').textContent = signals.length + ' total · ' + signals.filter(s => s.status === 'Active').length + ' active';
+  $('sigList').replaceChildren(...(signals.length ? signals.map(s => {
+    const st = h('select'); st.setAttribute('aria-label','Status'); STATUSES.forEach(x => st.add(new Option(x))); st.value = STATUSES.includes(s.status) ? s.status : 'Active';
+    st.onchange = () => updateDoc(doc(db,'signals',s.id), {status:st.value, updatedAt:serverTimestamp()}).then(() => toast('Status set to ' + st.value + '.'), fail);
+    const edit = h('button','btn sm','Edit'), del = h('button','btn sm danger','Delete');
+    edit.onclick = () => { const f = sf.elements; editId = s.id; f.pair.value = s.pair || ''; f.direction.value = s.direction; f.timeframe.value = s.timeframe; f.status.value = st.value;
+      f.entry.value = s.entry || ''; f.stopLoss.value = s.stopLoss || ''; f.tp1.value = s.tp1 || ''; f.tp2.value = s.tp2 || ''; f.note.value = s.note || '';
+      $('sfTitle').textContent = 'Edit signal · ' + s.pair; $('sfGo').textContent = 'Save changes'; $('sfCancel').hidden = false; scrollTo({top:0, behavior:'smooth'}); };
+    del.onclick = () => confirm('Delete the ' + s.pair + ' ' + s.direction + ' signal? It disappears from the site immediately.') && deleteDoc(doc(db,'signals',s.id)).then(() => toast('Signal deleted.'), fail);
+    const lv = (k, v) => h('div','', h('span','',k), v ? String(v) : '—');
+    return h('article','card sig ' + s.direction, h('div','top', h('b','',s.pair), h('span','dir ' + s.direction, s.direction), h('span','pill none',s.timeframe), h('span','sp'), st),
+      h('div','lv', lv('Entry',s.entry), lv('Stop loss',s.stopLoss), lv('TP1',s.tp1), s.tp2 ? lv('TP2',s.tp2) : ''),
+      s.note ? h('p','muted',s.note) : '', h('div','top', h('span','muted small','Published ' + fT(ms(s.createdAt)) + ' · Updated ' + fT(ms(s.updatedAt))), h('span','sp'), edit, del));
+  }) : [h('div','empty','No signals yet. Publish the first one above.')]));
+}
+
+/* ================= 2. VIP MEMBERS ================= */
+function expire(){
+  if(!admin) return; const n = Date.now(); window._done = window._done || new Set();
+  users.forEach(u => { const ex = ms(u.vipExpiresAt), k = u.id + ':' + ex;
+    if(u.isVip === true && ex && ex <= n && !_done.has(k)){ _done.add(k);
+      updateDoc(doc(db,'users',u.id), {isVip:false, vipStatus:'expired', vipHistory:arrayUnion({action:'expired', at:n, expiresAt:ex, by:'auto'})}).catch(e => { _done.delete(k); console.warn(e); }); } });
+}
+let vipF = 'all'; seg('vipSeg', f => { vipF = f; rVip(); });
+function rVip(){
+  const list = users.filter(u => { const s = vipState(u); return s !== 'none' && (vipF === 'all' || (vipF === 'active' ? s === 'active' : s !== 'active')); });
+  $('vipBody').replaceChildren(...(list.length ? list.map(u => {
+    const s = vipState(u), ex = ms(u.vipExpiresAt), left = Math.ceil((ex - Date.now())/DAY);
+    const acts = h('td','bar');
+    const b = (t, c, fn) => { const x = h('button','btn sm ' + c, t); x.onclick = fn; acts.append(x); };
+    if(s === 'active'){ b('Extend','',() => openVip('extend', u.id)); b('Revoke VIP','danger',() => confirm('Revoke VIP for ' + (u.email || u.id) + '?') && updateDoc(doc(db,'users',u.id), {isVip:false, vipStatus:'revoked', vipHistory:arrayUnion({action:'revoked', at:Date.now(), by:admin.email || admin.uid})}).then(() => toast('VIP revoked.'), fail)); }
+    else b('Reactivate VIP','blue',() => openVip('react', u.id));
+    const hist = (u.vipHistory || []).slice().reverse();
+    const det = hist.length ? h('details','', h('summary','', 'History (' + hist.length + ')'), ...hist.map(x => h('div','muted small', fT(x.at) + ' · ' + x.action + (x.expiresAt ? ' · until ' + fD(x.expiresAt) : '') + (x.by ? ' · ' + x.by : '')))) : '';
+    return h('tr','', h('td','', h('b','',u.name || '—'), h('div','muted small',u.email || ''), det), h('td','', pill(s, VLBL[s])), h('td','',fD(ms(u.vipStart))),
+      h('td','', fT(ex), s === 'active' && ex ? h('div','muted small', left + ' day(s) left') : ''), acts);
+  }) : [h('tr','', h('td','empty')),]));
+  if(!list.length) $('vipBody').firstChild.firstChild.colSpan = 5, $('vipBody').firstChild.firstChild.textContent = 'No VIP members in this view.';
+}
+let dlg = {mode:'', id:''};
+const baseTime = () => { const u = users.find(x => x.id === dlg.id) || users.find(x => (x.email || '').toLowerCase() === $('vWho').value.trim().toLowerCase() || x.id === $('vWho').value.trim());
+  return dlg.mode === 'extend' && u && vipState(u) === 'active' ? Math.max(Date.now(), ms(u.vipExpiresAt)) : Date.now(); };
+function openVip(mode, id){ dlg = {mode, id}; const u = users.find(x => x.id === id);
+  $('vTitle').textContent = {add:'Add VIP', react:'Reactivate VIP', extend:'Extend VIP'}[mode]; $('vWho').value = u ? (u.email || u.id) : ''; $('vWho').disabled = !!u;
+  $('vBase').textContent = mode === 'extend' ? 'New expiry (quick buttons add time to the current expiry)' : 'VIP expiry date';
+  $('vUntil').value = toLocal(baseTime() + 30*DAY); $('vd').showModal(); }
+$('vDur').onclick = e => { const b = e.target.closest('[data-d]'); if(b) $('vUntil').value = toLocal(baseTime() + b.dataset.d*DAY); };
+$('vipAdd').onclick = () => openVip('add', '');
+$('vSave').onclick = async e => { e.preventDefault(); const q = $('vWho').value.trim(), n = Date.now(), until = new Date($('vUntil').value).getTime();
+  const u = users.find(x => x.id === dlg.id) || users.find(x => x.id === q || (x.email || '').toLowerCase() === q.toLowerCase());
+  if(!until || until <= n) return toast('Pick an expiry date in the future.');
+  if(!u && (!q || q.includes('@'))) return toast('No registered member has that email. Enter their UID instead.');
+  const id = u ? u.id : q, wasActive = u && vipState(u) === 'active';
+  try{ await setDoc(doc(db,'users',id), {uid:id, isVip:true, vipStatus:'active', vipStart:dlg.mode === 'extend' && wasActive ? (ms(u.vipStart) || n) : n, vipExpiresAt:until,
+      vipHistory:arrayUnion({action:{add:'assigned', react:'reactivated', extend:'extended'}[dlg.mode], at:n, expiresAt:until, by:admin.email || admin.uid})}, {merge:true});
+    $('vd').close(); toast('VIP active until ' + fD(until) + '.'); }catch(x){ fail(x); } };
+
+/* ================= 3. MEMBERS ================= */
+let mF = 'all'; seg('mSeg', f => { mF = f; rMem(); }); $('mQ').oninput = () => rMem();
+function rMem(){
+  $('vUsers').replaceChildren(...users.filter(u => u.email).map(u => { const o = new Option(u.name || '', u.email); return o; }));
+  const q = $('mQ').value.trim().toLowerCase();
+  const list = users.filter(u => (!q || [u.name, u.email, u.id].some(x => (x || '').toLowerCase().includes(q))) &&
+    (mF === 'all' || (mF === 'online' ? online(u) : mF === 'vip' ? vipState(u) === 'active' : vipState(u) !== 'active')));
+  $('mCount').textContent = list.length + ' of ' + users.length + ' members';
+  $('mBody').replaceChildren(...(list.length ? list.map(u => {
+    const s = vipState(u), on = online(u), mk = h('button','btn sm blue', s === 'active' ? 'Extend' : s === 'none' ? 'Make VIP' : 'Reactivate');
+    mk.onclick = () => openVip(s === 'active' ? 'extend' : s === 'none' ? 'add' : 'react', u.id);
+    const rs = h('button','btn sm','Reset credits'); rs.onclick = () => resetCredits([u]);
+    return h('tr','', h('td','',h('b','',u.name || '—')), h('td','', u.email || '—', h('div','u',u.id)), h('td','',u.provider || '—'),
+      h('td','', pill(s === 'revoked' ? 'none' : s, s === 'revoked' ? 'Standard' : VLBL[s])), h('td','mono', (s === 'active' ? 'Unlimited' : (Number.isFinite(u.credits) ? u.credits : '—') + ' left') + ' · ' + (u.used || 0) + ' used'),
+      h('td','',fT(ms(u.lastLoginAt))), h('td','', on ? pill('on','Online') : pill('off', 'Seen ' + (ms(u.lastSeenAt) ? fT(ms(u.lastSeenAt)) : '—'))), h('td','', h('div','top', mk, rs)));
+  }) : [h('tr','', h('td','empty','No members match.'))]));
+  if(!list.length) $('mBody').firstChild.firstChild.colSpan = 8;
+}
+
+/* ================= 4. NOTIFICATIONS ================= */
+const nf = $('nf'), sel = new Set(), mode = () => nf.elements.mode.value;
+nf.addEventListener('change', e => { if(e.target.name === 'mode'){ $('vipPick').hidden = mode() !== 'selected_vip'; rPick(); } });
+const pickable = () => users.filter(u => vipState(u) === 'active' && online(u));
+function rPick(){
+  const list = pickable(); [...sel].forEach(id => list.some(u => u.id === id) || sel.delete(id));
+  $('pickAll').checked = !!list.length && list.every(u => sel.has(u.id)); $('pickAll').disabled = !list.length;
+  $('pickList').replaceChildren(...(list.length ? list.map(u => { const c = h('input'); c.type = 'checkbox'; c.checked = sel.has(u.id);
+    c.onchange = () => { c.checked ? sel.add(u.id) : sel.delete(u.id); $('pickAll').checked = list.every(x => sel.has(x.id)); };
+    return h('label','chk', c, h('span','', h('b','',u.name || u.email || u.id), h('span','muted small',' ' + (u.email || ''), ' · VIP until ' + fD(ms(u.vipExpiresAt)))), h('span','sp'), pill('on','Online')); })
+    : [h('div','empty','No active VIP members are logged in right now. Only members who are online and VIP can be selected.')]));
+}
+$('pickAll').onchange = e => { const list = pickable(); list.forEach(u => e.target.checked ? sel.add(u.id) : sel.delete(u.id)); rPick(); };
+nf.onsubmit = async e => { e.preventDefault(); const f = nf.elements, title = f.title.value.trim(), message = f.message.value.trim(), m = mode(), uids = m === 'selected_vip' ? [...sel] : [];
+  $('nfErr').textContent = ''; if(m === 'selected_vip' && !uids.length) return $('nfErr').textContent = 'Tick at least one logged-in VIP member.';
+  $('nfGo').disabled = true;
+  try{ await addDoc(collection(db,'notifications'), {title, message, targetMode:m, targetUids:uids, createdAt:serverTimestamp(), createdBy:admin.email || admin.uid, readBy:[]});
+    nf.reset(); sel.clear(); $('vipPick').hidden = true; rPick(); toast('Notification sent.'); }catch(x){ fail(x); } finally{ $('nfGo').disabled = false; } };
+function rNot(){
+  $('nList').replaceChildren(...(notifs.length ? notifs.map(n => {
+    const names = (n.targetUids || []).map(id => { const u = users.find(x => x.id === id); return u ? (u.name || u.email || id) : id; });
+    const to = n.targetMode === 'all' ? 'All logged-in members' : names.length + ' selected VIP' + (names.length === 1 ? '' : 's') + ': ' + names.slice(0,3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) + ' more' : '');
+    const del = h('button','btn sm danger','Delete'); del.onclick = () => confirm('Delete this notification for every member?') && deleteDoc(doc(db,'notifications',n.id)).then(() => toast('Notification deleted.'), fail);
+    return h('article','card', h('div','top', h('b','',n.title), h('span','pill ' + (n.targetMode === 'all' ? 'none' : 'active'), n.targetMode === 'all' ? 'All' : 'Selected VIP'), h('span','sp'), del),
+      h('p','',n.message), h('div','muted small', fT(ms(n.createdAt)) + ' · To: ' + to + ' · Read by ' + (n.readBy || []).length));
+  }) : [h('div','empty','No notifications sent yet.')]));
+}
+
+/* ================= CREDITS ================= */
+async function resetCredits(list){
+  const v = prompt('Credits to give (' + list.length + ' member' + (list.length === 1 ? '' : 's') + '). Usage count is reset to 0.', '1'); if(v === null) return;
+  const n = Math.max(0, Math.floor(Number(v))); if(!Number.isFinite(n)) return toast('Enter a number.');
+  try{ await Promise.all(list.map(u => updateDoc(doc(db,'users',u.id), {credits:n, used:0}))); toast('Credits reset to ' + n + ' for ' + list.length + ' member' + (list.length === 1 ? '' : 's') + '.'); }catch(x){ fail(x); }
+}
+$('resetAll').onclick = () => { const l = users.filter(u => vipState(u) !== 'active'); l.length ? confirm('Reset credits for ' + l.length + ' standard members?') && resetCredits(l) : toast('No standard members.'); };
+
+/* ================= 5. PAYMENTS ================= */
+let payF = 'pending'; seg('paySeg', f => { payF = f; rPay(); });
+function rPay(){
+  const pend = pays.filter(p => p.status === 'pending').length; $('payBadge').hidden = !pend; $('payBadge').textContent = pend;
+  const list = pays.filter(p => payF === 'all' || p.status === payF); $('payCount').textContent = list.length + ' shown';
+  $('payList').replaceChildren(...(list.length ? list.map(p => {
+    const acts = h('div','top');
+    if(p.status === 'pending'){
+      const ok = h('button','btn sm blue','Approve & activate VIP'), no = h('button','btn sm danger','Reject');
+      ok.onclick = () => approvePay(p); no.onclick = () => rejectPay(p); acts.append(ok, no);
+    }
+    return h('article','card', h('div','top', h('b','', p.name || p.email || p.uid), h('span','muted small', p.email || ''), h('span','sp'), h('span','pill ' + (p.status === 'approved' ? 'tp' : p.status === 'rejected' ? 'expired' : 'active'), p.status)),
+      h('div','lv', h('div','',h('span','','Plan'), p.planName), h('div','',h('span','','Amount'), (p.currency || '') + ' ' + (p.amount || 0)), h('div','',h('span','','Method'), p.method || '—'), h('div','',h('span','','Reference'), p.reference || '—')),
+      p.note ? h('p','muted',p.note) : '', h('div','muted small', 'Submitted ' + fT(ms(p.createdAt)) + (p.reviewedBy ? ' · Reviewed by ' + p.reviewedBy : '') + (p.rejectReason ? ' · ' + p.rejectReason : '')), acts);
+  }) : [h('div','empty','No payments in this view.')]));
+}
+async function approvePay(p){
+  const u = users.find(x => x.id === p.uid), n = Date.now(), act = u && vipState(u) === 'active', until = (act ? Math.max(n, ms(u.vipExpiresAt)) : n) + p.days*DAY;
+  if(!confirm('Approve ' + p.planName + ' for ' + (p.name || p.email || p.uid) + '? VIP will run until ' + fD(until) + '.')) return;
+  try{
+    await setDoc(doc(db,'users',p.uid), {uid:p.uid, isVip:true, vipStatus:'active', vipStart:act ? (ms(u.vipStart) || n) : n, vipExpiresAt:until,
+      vipHistory:arrayUnion({action:'purchased', at:n, expiresAt:until, by:admin.email || admin.uid, paymentId:p.id})}, {merge:true});
+    await updateDoc(doc(db,'payments',p.id), {status:'approved', reviewedAt:serverTimestamp(), reviewedBy:admin.email || admin.uid, vipExpiresAt:until});
+    toast('Approved. VIP active until ' + fD(until) + '.');
+  }catch(x){ fail(x); }
+}
+async function rejectPay(p){
+  const r = prompt('Reason for rejecting (optional):', ''); if(r === null) return;
+  updateDoc(doc(db,'payments',p.id), {status:'rejected', rejectReason:r.trim(), reviewedAt:serverTimestamp(), reviewedBy:admin.email || admin.uid}).then(() => toast('Payment rejected.'), fail);
+}
+
+/* ---------- security rules reference ---------- */
+$('rules').textContent = `rules_version = '2';
+service cloud.firestore { match /databases/{db}/documents {
+  function isAdmin(){ return request.auth != null && (
+    request.auth.uid in ['3BamPOOJCoW6KKvgv97laF6t4mI2'] ||
+    (request.auth.token.email_verified == true && request.auth.token.email in ['mdanalyzerhtto@gmail.com'])); }
+  function signedIn(){ return request.auth != null; }
+  function vipKeys(){ return ['isVip','vipStatus','vipStart','vipExpiresAt','vipHistory']; }
+
+  match /users/{uid} {
+    allow read: if isAdmin() || request.auth.uid == uid;
+    allow create: if isAdmin() || (request.auth.uid == uid && request.resource.data.isVip != true && request.resource.data.credits <= 1);
+    allow update: if isAdmin()
+      || (request.auth.uid == uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(vipKeys())
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['credits']) || request.resource.data.credits <= resource.data.credits))
+      || (request.auth.uid == uid && resource.data.isVip == true
+          && resource.data.vipExpiresAt <= request.time.toMillis()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isVip','vipStatus'])
+          && request.resource.data.isVip == false && request.resource.data.vipStatus == 'expired');
+    allow delete: if isAdmin();
+  }
+  match /signals/{id} {
+    allow read: if signedIn();
+    allow create, update, delete: if isAdmin();
+  }
+  match /notifications/{id} {
+    allow read: if signedIn();
+    allow create, delete: if isAdmin();
+    allow update: if isAdmin() || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']));
+  }
+  match /payments/{id} {
+    allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending';
+    allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    allow update, delete: if isAdmin();
+  }
+}}`;
+</script>
+</body>
+</html>
