@@ -38,6 +38,145 @@ input,textarea{display:block;width:100%;margin-top:4px;min-height:44px;padding:8
 .row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
 .note{border:1px solid #bfdbfe;background:var(--tint);color:var(--blue2);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-weight:600}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:999px;padding:9px 18px;max-width:90vw;z-index:9}
+
+/* Bank / USDT copyable fields */
+.copy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #1e293b;
+  color: #f1f5f9;
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  font-family: var(--mono);
+  font-size: 13px;
+  word-break: break-word;
+  position: relative;
+}
+.copy-row .label {
+  font-weight: 600;
+  color: #94a3b8;
+  flex-shrink: 0;
+  min-width: 90px;
+}
+.copy-row .value {
+  flex: 1;
+  text-align: right;
+  color: #e2e8f0;
+  overflow-wrap: anywhere;
+}
+.copy-row button.copy-btn {
+  background: #334155;
+  border: none;
+  color: #f8fafc;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+.copy-row button.copy-btn:hover {
+  background: #475569;
+}
+.copy-row button.copy-btn.copied {
+  background: #2563eb;
+  color: #fff;
+}
+.pay-note {
+  background: #fef9c3;
+  border: 1px solid #fde047;
+  color: #854d0e;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 12px;
+}
+.pay-note strong {
+  font-weight: 700;
+}
+.qr-wrap {
+  text-align: center;
+  margin: 12px 0 8px;
+}
+.qr-wrap img {
+  max-width: 220px;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.qr-wrap .caption {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.pay-scroll {
+  max-height: 520px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.pay-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.pay-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+/* Sub-tabs for bank selection */
+.sub-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.sub-tabs button {
+  flex: 1;
+  padding: 8px 10px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 700;
+  color: var(--muted);
+  font-size: 13px;
+  transition: all 0.15s;
+}
+.sub-tabs button[aria-pressed="true"] {
+  border-color: var(--blue);
+  background: var(--tint);
+  color: var(--blue2);
+}
+.sub-tabs button:hover {
+  border-color: #94a3b8;
+}
+.bank-card {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.bank-card .bank-name {
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--ink);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bank-card .bank-name::before {
+  content: '';
+  width: 4px;
+  height: 18px;
+  background: var(--blue);
+  border-radius: 2px;
+  display: inline-block;
+}
 </style>
 </head>
 <body>
@@ -47,13 +186,25 @@ input,textarea{display:block;width:100%;margin-top:4px;min-height:44px;padding:8
   <p class="lead">Standard members get one free analysis. VIP removes the limit and unlocks every live signal.</p>
   <div class="perks"><div>Unlimited Auto Analyze</div><div>Full live signals with Load on Chart</div><div>VIP-only update notifications</div></div>
 
+  <!-- NOTE about the analyzer limit -->
+  <div class="note" id="vipLimitNote">
+    <strong>⚠️ Standard members:</strong> The auto analyzer is limited to 1 free use per account. Once you've used your free analysis, you will not be able to run it again until you upgrade to VIP. VIP unlocks unlimited analyses and full live signals.
+  </div>
+
   <div class="card" id="needLogin" hidden><h2>Log in first</h2><p class="muted" style="margin-bottom:12px">Sign in on the main site, then come back to this page to choose a plan.</p><a class="btn primary" href="index.html">Go to log in</a></div>
 
   <div id="buy" hidden>
     <div class="note" id="vipNow" hidden></div>
     <div class="card"><h2>1. Choose a plan</h2><div class="plans" id="plans"></div></div>
-    <div class="card"><h2>2. Pay</h2><div class="tabs" id="methods"></div><div class="pay" id="payInfo"></div>
-      <p class="muted small" style="margin-top:8px" id="payAmt"></p></div>
+    <div class="card"><h2>2. Pay</h2><div class="tabs" id="methods"></div>
+      <div class="pay-scroll">
+        <div class="pay" id="payInfo"></div>
+        <p class="muted small" style="margin-top:8px" id="payAmt"></p>
+        <div class="pay-note" id="payNote">
+          <strong>📌 Important:</strong> After sending the exact amount, copy the transaction reference / slip number and submit it in the form below. The admin will verify and activate your VIP.
+        </div>
+      </div>
+    </div>
     <form class="card" id="pf"><h2>3. Confirm your payment</h2>
       <label>Payment reference / transaction ID<input name="ref" required maxlength="120" placeholder="Slip number, bank reference or transaction ID"></label>
       <label>Note (optional)<textarea name="note" maxlength="300" rows="2"></textarea></label>
@@ -76,9 +227,53 @@ const PLANS = [
   {id:'30d', name:'1 Month (30d)',    days:30, price:7500},
   {id:'90d', name:'3 Months (90d)',   days:90, price:18000}
 ];
+
+/*
+  ===== PAYMENT METHODS =====
+  - Bank transfer has two sub-options: BOC and Sampath.
+  - USDT has a QR code and a copyable address.
+  - Each line with {label, value} renders as a copyable row.
+  - A line with {type:'qr', url, caption} renders a QR image block.
+*/
 const METHODS = [
-  {id:'bank', name:'Bank transfer', lines:['Bank: YOUR BANK NAME','Account name: YOUR NAME','Account no: 0000000000','Branch: YOUR BRANCH']},
-  {id:'usdt', name:'USDT (TRC20)',  lines:['Network: TRC20','Address: YOUR_WALLET_ADDRESS']}
+  {
+    id: 'bank',
+    name: 'Bank transfer',
+    subOptions: [
+      {
+        id: 'boc',
+        name: 'BOC',
+        lines: [
+          { label: 'Bank', value: 'Bank of Ceylon' },
+          { label: 'Branch', value: 'Provincial Council Complex Pallekele Branch (802)' },
+          { label: 'Account no', value: '0094706227' },
+          { label: 'Account holder', value: 'MRS W A M C N ABEYSINGHA' }
+        ],
+        note: '⚠️ Transfer to the Bank of Ceylon account above. After payment, copy the slip/reference number and submit below.'
+      },
+      {
+        id: 'sampath',
+        name: 'Sampath Bank',
+        lines: [
+          { label: 'Bank name', value: 'SAMPATH BANK PLC' },
+          { label: 'Branch', value: 'MENIKHINNA BRANCH' },
+          { label: 'Account no', value: '1184 5528 8608' },
+          { label: 'Account name', value: 'T P G A V KUMARA' }
+        ],
+        note: '⚠️ Transfer to the Sampath Bank account above. After payment, copy the slip/reference number and submit below.'
+      }
+    ]
+  },
+  {
+    id: 'usdt',
+    name: 'USDT (TRC20)',
+    lines: [
+      { type: 'qr', url: 'https://i.ibb.co/6R0X9Z1/binance-usdt-qr.png', caption: 'Scan this QR to deposit USDT (TRC20)' },
+      { label: 'Network', value: 'TRC20' },
+      { label: 'Address', value: 'TAcyGov4a3Njr74SF6qBiW7s6NDupWdZwA' }
+    ],
+    note: '⚠️ Send only USDT on the TRC20 network. Sending any other token or network may result in loss of funds. After sending, copy the transaction hash and submit below.'
+  }
 ];
 
 const app = initializeApp({apiKey:"AIzaSyD1qdVVbnZaupb64g31GcouHNs1cA_6YG4",authDomain:"mdanalyzer-e7564.firebaseapp.com",projectId:"mdanalyzer-e7564",
@@ -89,36 +284,210 @@ const money = n => CURRENCY + ' ' + n.toLocaleString('en-US');
 const fT = t => t ? new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
 const ms = v => !v ? 0 : typeof v === 'number' ? v : v.toMillis ? v.toMillis() : 0;
 let tT; const toast = m => { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tT); tT = setTimeout(() => $('toast').hidden = true, 4000); };
-let user = null, plan = PLANS[1], method = METHODS[0], unsubs = [];
+
+let user = null;
+let plan = PLANS[1];
+let method = METHODS[0];
+let bankSub = METHODS[0].subOptions[0]; // default BOC
+let unsubs = [];
 
 function paintPlans(){
-  $('plans').replaceChildren(...PLANS.map(p => { const b = h('button','plan', h('b','',p.name), h('div','pr',money(p.price)), h('small','',p.days + ' days of VIP')); b.type = 'button';
-    b.setAttribute('aria-pressed', p === plan); b.onclick = () => { plan = p; paintPlans(); paintPay(); }; return b; }));
+  $('plans').replaceChildren(...PLANS.map(p => {
+    const b = h('button','plan', h('b','',p.name), h('div','pr',money(p.price)), h('small','',p.days + ' days of VIP'));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', p === plan);
+    b.onclick = () => { plan = p; paintPlans(); paintPay(); };
+    return b;
+  }));
 }
+
+function renderCopyRow(label, value) {
+  const row = document.createElement('div');
+  row.className = 'copy-row';
+  const lbl = document.createElement('span');
+  lbl.className = 'label';
+  lbl.textContent = label + ':';
+  const val = document.createElement('span');
+  val.className = 'value';
+  val.textContent = value;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'copy-btn';
+  btn.textContent = 'Copy';
+  btn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1800);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1800);
+    }
+  };
+  row.append(lbl, val, btn);
+  return row;
+}
+
+function paintBankSubTabs() {
+  const container = document.createElement('div');
+  container.className = 'sub-tabs';
+  METHODS[0].subOptions.forEach(sub => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = sub.name;
+    b.setAttribute('aria-pressed', sub === bankSub);
+    b.onclick = () => {
+      bankSub = sub;
+      paintPay();
+    };
+    container.append(b);
+  });
+  return container;
+}
+
 function paintPay(){
-  $('methods').replaceChildren(...METHODS.map(m => { const b = h('button','',m.name); b.type = 'button'; b.setAttribute('aria-pressed', m === method); b.onclick = () => { method = m; paintPay(); }; return b; }));
-  $('payInfo').replaceChildren(...method.lines.map(l => h('div','',l)));
+  // Main method tabs
+  $('methods').replaceChildren(...METHODS.map(m => {
+    const b = h('button','',m.name);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', m === method);
+    b.onclick = () => { method = m; paintPay(); };
+    return b;
+  }));
+
+  const payInfo = $('payInfo');
+  payInfo.replaceChildren();
+
+  if (method.id === 'bank') {
+    // Show sub-tabs for BOC / Sampath
+    payInfo.append(paintBankSubTabs());
+
+    // Render the selected bank's details
+    const sub = bankSub;
+    const card = document.createElement('div');
+    card.className = 'bank-card';
+
+    // Bank name header
+    const nameDiv = document.createElement('div');
+    nameDiv.className = 'bank-name';
+    nameDiv.textContent = sub.name === 'BOC' ? 'Bank of Ceylon' : 'Sampath Bank';
+    card.append(nameDiv);
+
+    // Lines
+    sub.lines.forEach(line => {
+      if (line.label && line.value) {
+        card.append(renderCopyRow(line.label, line.value));
+      }
+    });
+
+    payInfo.append(card);
+
+    // Note
+    if (sub.note) {
+      const noteDiv = document.createElement('div');
+      noteDiv.className = 'pay-note';
+      noteDiv.style.marginTop = '12px';
+      noteDiv.textContent = sub.note;
+      payInfo.append(noteDiv);
+    }
+  } else {
+    // USDT
+    method.lines.forEach(line => {
+      if (line.type === 'qr') {
+        const wrap = document.createElement('div');
+        wrap.className = 'qr-wrap';
+        const img = document.createElement('img');
+        img.src = line.url;
+        img.alt = line.caption || 'QR code';
+        img.onerror = () => {
+          img.replaceWith(h('div', 'muted small', 'QR image could not load. Use the address below.'));
+        };
+        wrap.append(img);
+        if (line.caption) {
+          const cap = document.createElement('div');
+          cap.className = 'caption';
+          cap.textContent = line.caption;
+          wrap.append(cap);
+        }
+        payInfo.append(wrap);
+      } else if (line.label && line.value) {
+        payInfo.append(renderCopyRow(line.label, line.value));
+      } else if (typeof line === 'string') {
+        payInfo.append(h('div', '', line));
+      }
+    });
+
+    if (method.note) {
+      const noteDiv = document.createElement('div');
+      noteDiv.className = 'pay-note';
+      noteDiv.style.marginTop = '12px';
+      noteDiv.textContent = method.note;
+      payInfo.append(noteDiv);
+    }
+  }
+
   $('payAmt').textContent = 'Send exactly ' + money(plan.price) + ' for ' + plan.name + ', then confirm below.';
 }
-paintPlans(); paintPay();
+
+paintPlans();
+paintPay();
 
 onAuthStateChanged(auth, u => {
   unsubs.forEach(f => f()); unsubs = []; user = u;
   $('needLogin').hidden = !!u; $('buy').hidden = !u; if(!u) return;
-  unsubs.push(onSnapshot(doc(db,'users',u.uid), s => { const d = s.data() || {}, ex = ms(d.vipExpiresAt);
+
+  unsubs.push(onSnapshot(doc(db,'users',u.uid), s => {
+    const d = s.data() || {}, ex = ms(d.vipExpiresAt);
     $('vipNow').hidden = !(d.isVip === true && ex > Date.now());
-    $('vipNow').textContent = 'Your VIP is active until ' + new Date(ex).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) + '. A new purchase extends it.'; }));
+    $('vipNow').textContent = 'Your VIP is active until ' + new Date(ex).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) + '. A new purchase extends it.';
+  }));
+
   unsubs.push(onSnapshot(query(collection(db,'payments'), where('uid','==',u.uid)), s => {
     const list = s.docs.map(d => ({id:d.id, ...d.data({serverTimestamps:'estimate'})})).sort((a,b) => ms(b.createdAt) - ms(a.createdAt));
     $('pays').replaceChildren(...(list.length ? list.map(p => h('div','row', h('div','', h('b','',p.planName + ' · ' + money(p.amount)), h('div','muted small',fT(ms(p.createdAt)) + ' · ' + p.method + ' · ' + p.reference)),
       h('span','pill ' + p.status, {pending:'Pending review', approved:'Approved', rejected:'Rejected'}[p.status] || p.status))) : [h('p','muted','No payments yet.')]));
   }, e => toast('Could not load payments: ' + (e.code || e.message))));
 });
-$('pf').onsubmit = async e => { e.preventDefault(); if(!user) return; const f = e.target; $('pGo').disabled = true;
-  try{ await addDoc(collection(db,'payments'), {uid:user.uid, name:user.displayName || '', email:user.email || '', planId:plan.id, planName:plan.name, days:plan.days, amount:plan.price,
-      currency:CURRENCY, method:method.name, reference:f.ref.value.trim(), note:f.note.value.trim(), status:'pending', createdAt:serverTimestamp()});
-    f.reset(); toast('Submitted. The admin will review it shortly.'); }
-  catch(x){ toast('Could not submit: ' + (x.code || x.message)); } finally{ $('pGo').disabled = false; } };
+
+$('pf').onsubmit = async e => {
+  e.preventDefault(); if(!user) return;
+  const f = e.target; $('pGo').disabled = true;
+
+  // Determine method label for the payment record
+  let methodLabel = method.name;
+  if (method.id === 'bank' && bankSub) {
+    methodLabel = 'Bank transfer · ' + bankSub.name;
+  }
+
+  try {
+    await addDoc(collection(db,'payments'), {
+      uid:user.uid,
+      name:user.displayName || '',
+      email:user.email || '',
+      planId:plan.id,
+      planName:plan.name,
+      days:plan.days,
+      amount:plan.price,
+      currency:CURRENCY,
+      method:methodLabel,
+      reference:f.ref.value.trim(),
+      note:f.note.value.trim(),
+      status:'pending',
+      createdAt:serverTimestamp()
+    });
+    f.reset();
+    toast('Submitted. The admin will review it shortly.');
+  } catch(x){ toast('Could not submit: ' + (x.code || x.message)); }
+  finally{ $('pGo').disabled = false; }
+};
 </script>
 </body>
 </html>
