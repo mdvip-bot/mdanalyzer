@@ -1146,16 +1146,16 @@ const TFMAP = {'1m':['1m','1','1m',1],'5m':['5m','5','5m',5],'15m':['15m','15','
 const row5 = r => ({t:+r[0], o:+r[1], h:+r[2], l:+r[3], c:+r[4]});
 const SOURCES = {
   xau:{label:'XAUUSDT · Binance Futures', name:'Binance Futures',
-    url:(i,n) => `https://fapi.binance.com/fapi/v1/klines?symbol=${SYM('xau')}&interval=${TFMAP[i][0]}&limit=${n}`,
+    hist:true, url:(i,n,e) => `https://fapi.binance.com/fapi/v1/klines?symbol=${SYM('xau')}&interval=${TFMAP[i][0]}&limit=${n}${e ? '&endTime='+e : ''}`,
     parse:j => { if(!Array.isArray(j)) throw new Error(j.msg || 'bad reply'); return j.map(row5); }},
   bybit:{label:'XAUTUSDT · Bybit', name:'Bybit',
-    url:(i,n) => `https://api.bybit.com/v5/market/kline?category=linear&symbol=${SYM('bybit')}&interval=${TFMAP[i][1]}&limit=${n}`,
+    hist:true, url:(i,n,e) => `https://api.bybit.com/v5/market/kline?category=linear&symbol=${SYM('bybit')}&interval=${TFMAP[i][1]}&limit=${n}${e ? '&end='+e : ''}`,
     parse:j => { if(j.retCode !== 0) throw new Error(j.retMsg || 'bad reply'); return j.result.list.map(row5).reverse(); }},
   okx:{label:'XAUT/USDT · OKX', name:'OKX',
     url:(i,n) => `https://www.okx.com/api/v5/market/candles?instId=${SYM('okx')}&bar=${TFMAP[i][2]}&limit=${Math.min(n,300)}`,
     parse:j => { if(j.code !== '0') throw new Error(j.msg || 'bad reply'); return j.data.map(row5).reverse(); }},
   paxg:{label:'PAXG/USDT gold token · Binance', name:'Binance PAXG',
-    url:(i,n) => `https://data-api.binance.vision/api/v3/klines?symbol=${SYM('paxg')}&interval=${TFMAP[i][0]}&limit=${n}`,
+    hist:true, url:(i,n,e) => `https://data-api.binance.vision/api/v3/klines?symbol=${SYM('paxg')}&interval=${TFMAP[i][0]}&limit=${n}${e ? '&endTime='+e : ''}`,
     parse:j => { if(!Array.isArray(j)) throw new Error(j.msg || 'bad reply'); return j.map(row5); }},
   kraken:{label:'PAXG/USD gold token · Kraken', name:'Kraken',
     url:i => `https://api.kraken.com/0/public/OHLC?pair=${SYM('kraken')}&interval=${TFMAP[i][3]}`,
@@ -1171,11 +1171,15 @@ const prefs = Object.assign({frame:'15m', source:'auto', offset:0, pair:'XAUUSD'
 if(prefs.source !== 'auto' && !SOURCES[prefs.source]) prefs.source = 'auto';
 const savePrefs = () => store.set('prefs', prefs);
 let candles = [], gen = 0, activeSource = null, lastOk = 0, result = null, failStreak = 0;
+/* Signal time (ms): while a signal is loaded on the chart, Auto Analyze reads the market as it was when that signal was published */
+var anaAnchor = 0, anaMiss = false;
+try{ if(store.get('trade', null) && store.get('sigLink', '')) anaAnchor = +store.get('sigAnchor', 0) || 0; }catch(e){}   // survives a refresh while the signal is on the chart
 
-async function klines(src, interval, limit){
+async function klines(src, interval, limit, end){
   const s = SOURCES[src], ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 9000);
   try{
-    const res = await fetch(s.url(interval, limit), {signal:ctl.signal, cache:'no-store'});
+    if(end && !s.hist) throw new Error('no history');
+    const res = await fetch(s.url(interval, limit, end), {signal:ctl.signal, cache:'no-store'});
     if(!res.ok) throw new Error('HTTP '+res.status);
     const off = Number(prefs.offset) || 0;
     const rows = s.parse(await res.json())
@@ -1194,6 +1198,37 @@ function message(text, retry, detail){
   if(detail) box.append(el('small','muted',detail));
   if(retry){ const b = el('button','btn','Retry'); b.onclick = retry; box.append(b); }
 }
+/* Signal published days ago: the newest 1000 candles may not reach back to it, so load older candles until the signal candle
+   (plus 320 candles before it for structure) is on the chart. Only sources with an end-time parameter can do this. */
+const HIST_PRE = 320, HIST_MAX = 8000;
+const histNeeded = () => !!(anaAnchor && candles.length && activeSource && SOURCES[activeSource].hist && candles[0].t > anaAnchor - HIST_PRE*STEP[prefs.frame]);
+async function backfillSignal(mine){
+  if(!histNeeded()) return;
+  const step = STEP[prefs.frame], need = anaAnchor - HIST_PRE*step;
+  if((Date.now() - need)/step > HIST_MAX) return;          // too far back for this timeframe
+  message('Loading candles from the signal time…');
+  try{
+    for(let g = 0; g < 12 && candles[0].t > need; g++){
+      const rows = await klines(activeSource, prefs.frame, 1000, candles[0].t - 1);
+      if(mine !== gen) return;
+      const older = rows.filter(r => r.t < candles[0].t);
+      if(!older.length) break;
+      candles = older.concat(candles);
+    }
+  }catch(e){ console.warn('signal history', e); }
+}
+/* Scroll the chart so the signal candle is in view (the analysis stops at that candle) */
+function focusSignal(){
+  if(!anaAnchor || !candles.length || anaAnchor < candles[0].t) return;
+  let k = 0; for(let i = candles.length-1; i >= 0; i--) if(candles[i].t <= anaAnchor){ k = i; break; }
+  if(k >= candles.length-1) return;
+  // fit the whole signal story on screen: a little history, the signal candle, and everything up to the candle that closed it (or now)
+  const endI = trade && trade.endT ? Math.min(candles.length-1, Math.max(k+1, Math.ceil(iOf(trade.endT)))) : candles.length-1;
+  const before = 30, after = (endI - k) + 12;
+  view.bar = Math.min(10, Math.max(1.5, plotW()/(before + after))); view.zoom = 1; view.shift = 0;
+  const visible = plotW()/view.bar;
+  view.end = Math.min(endI + 12, k - 8 + visible); clampView();
+}
 async function loadChart(){
   const mine = ++gen, interval = prefs.frame;
   candles = []; result = null; activeSource = null; failStreak = 0; draw(); renderAnalysis(); paintFeed();
@@ -1208,7 +1243,8 @@ async function loadChart(){
     if(mine !== gen) return;
     if(r.rows){
       candles = r.rows; activeSource = r.src; lastOk = Date.now();
-      resetView(); message(''); replayTrade(); applySigPending(); runAnalysis(); paintFeed(); draw();
+      await backfillSignal(mine); if(mine !== gen) return;
+      resetView(); message(''); replayTrade(); applySigPending(); runAnalysis(); focusSignal(); paintFeed(); draw();
       calibrate(true);
       if(PID === 'XAUUSD' && !prefs.key && !keyHinted){ keyHinted = true; toast('For true XAU/USD spot, add a free Twelve Data key in Analyze → Data.', 6000); }
       return;
@@ -1257,7 +1293,7 @@ async function poll(){
         const follow = view.end >= candles.length-1;
         candles.push(r); closed = true;
         if(follow) view.end++;
-        if(candles.length > 1500){ candles.shift(); view.end--; }
+        if(candles.length > (anaAnchor ? HIST_MAX + 1500 : 1500)){ candles.shift(); view.end--; }
       } else {
         const i = candles.findIndex(x => x.t === r.t); if(i >= 0) candles[i] = r;
       }
@@ -1371,7 +1407,7 @@ function render(){
   for(let i=first;i<=last;i++){ min = Math.min(min,candles[i].l); max = Math.max(max,candles[i].h); }
   if(!isFinite(min)){ min = candles[n-1].l; max = candles[n-1].h; }
   const span0 = (max-min) || 1;
-  if(trade && view.end >= n-1){   // keep nearby trade levels on screen
+  if(trade){   // keep nearby trade levels on screen (also when a past signal is shown)
     for(const p of [trade.entry, trade.stop, trade.tp1, trade.tp2]){
       if(p && p > min - span0 && p < max + span0){ min = Math.min(min,p); max = Math.max(max,p); }
     }
@@ -1403,7 +1439,8 @@ function render(){
   used = [];
   const an = prefs.auto && result, show = prefs.show;
   // zones go under the candles; they stop a few bars after the newest candle and grow as new candles form
-  const rEdge = Math.min(pw, X(n-1+EXT));
+  const cutX = an && result.cut != null ? Math.min(pw, X(result.cut + EXT)) : pw;   // analysis taken at signal time stops at that candle
+  const rEdge = Math.min(cutX, X(n-1+EXT));
   const box = (z, fill, stroke, label) => {
     const x = Math.max(0, X(z.i)), y = Y(z.top), h = Math.max(1, Y(z.bottom)-y);
     if(x >= rEdge) return;
@@ -1436,12 +1473,12 @@ function render(){
   }
   if(an && show.sr) result.sr.forEach(l => {
     const color = l.dir>0 ? '#2563eb' : '#111827';
-    line(Math.max(0,X(l.i)),Y(l.p),pw,Y(l.p),color+'99',[],1.5);
-    tag(l.label, pw-4, Y(l.p), color, 'right');
+    line(Math.max(0,X(l.i)),Y(l.p),cutX,Y(l.p),color+'99',[],1.5);
+    tag(l.label, cutX-4, Y(l.p), color, 'right');
   });
   if(an && show.liq) result.liq.forEach(l => {
-    line(Math.max(0,X(l.i)),Y(l.p),pw,Y(l.p),'#1d4ed8',[3,4]);
-    tag('$ '+l.label, pw-60, Y(l.p), '#1d4ed8', 'right');
+    line(Math.max(0,X(l.i)),Y(l.p),cutX,Y(l.p),'#1d4ed8',[3,4]);
+    tag('$ '+l.label, cutX-60, Y(l.p), '#1d4ed8', 'right');
   });
   if(an && show.structure) result.breaks.slice(-8).forEach(b => {
     const color = b.type === 'CHoCH' ? '#475569' : b.dir>0 ? '#2563eb' : '#111827';
@@ -1624,9 +1661,18 @@ function hint(text){ $('hint').textContent = text; $('hint').hidden = !text; }
 
 /* ================= Auto analyze ================= */
 function runAnalysis(){
-  result = prefs.auto && candles.length > 1
-    ? analyze(candles.slice(0,-1), +prefs.swing, candles[candles.length-1].c)   // closed candles only
-    : null;
+  result = null; anaMiss = false;
+  if(prefs.auto && candles.length > 1){
+    let k = candles.length - 1;
+    if(anaAnchor){
+      if(anaAnchor < candles[0].t) anaMiss = true;            // signal is older than the loaded candles: fall back to the latest analysis
+      else{ k = 0; for(let i = candles.length-1; i >= 0; i--) if(candles[i].t <= anaAnchor){ k = i; break; } }   // the candle that was forming when the signal was published
+    }
+    if(!anaMiss && k < 1) anaMiss = true, k = candles.length - 1;
+    // closed candles only: everything before candle k, exactly what the analyzer could see at signal time
+    result = analyze(candles.slice(0,k), +prefs.swing, candles[k].o);
+    if(!anaMiss && k < candles.length - 1){ result.cut = k; result.cutT = candles[k].t; }
+  }
   renderAnalysis(); draw();
 }
 function setAuto(on){
@@ -1649,6 +1695,9 @@ function renderAnalysis(){
   if(!result){ box.replaceChildren(el('p','muted','Waiting for price data…')); return; }
   const r = result, lastBreak = r.breaks[r.breaks.length-1];
   const card = el('div','card');
+  if(anaAnchor) card.append(anaMiss
+    ? row('Signal time', 'older than loaded candles · showing latest', 'down')
+    : row('Analysis as of signal', new Date(anaAnchor).toLocaleString('en-GB',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}), 'gold'));
   card.append(
     row('Structure bias ('+prefs.frame+')', r.trend>0?'Bullish':r.trend<0?'Bearish':'Unclear', r.trend>0?'up':r.trend<0?'down':''),
     row('Last break', lastBreak ? lastBreak.type+' '+(lastBreak.dir>0?'up':'down')+' @ '+lastBreak.p.toFixed(DP) : '—'),
@@ -1691,16 +1740,24 @@ let trade = store.get('trade', null), pickField = null;
 if(trade && !(trade.entry > 0 && trade.stop > 0 && trade.tp1 > 0)) trade = null;
 const level = k => Number(String(tradeForm.elements[k].value).replace(/,/g,'').trim()) || 0;
 function fillTrade(v){ LEVELS.forEach(k => tradeForm.elements[k].value = v[k] ? v[k] : ''); }
-function placeTradeNow(){
+function placeTradeNow(at){
   const [entry, stop, tp1, tp2] = LEVELS.map(level);
   const side = tradeSide(entry, stop, tp1, tp2);
   if(side.error || !candles.length){
     trade = null; store.set('trade', null);
     renderTrade(side.error || 'Waiting for price data…'); draw(); return;
   }
-  const c = candles[candles.length-1];
-  trade = {entry, stop, tp1, tp2, dir:side.dir, placed:Date.now(), fromAbove:c.c >= entry, status:'pending'};
-  stepTrade(trade, c.c, c.c); markEnd(c);
+  const n = candles.length;
+  let k = n-1, placed = Date.now();
+  if(at > 0){   // a published signal: the trade starts at the time it was published and is replayed candle by candle up to now
+    placed = at; k = -1;
+    for(let i = n-1; i >= 0; i--) if(candles[i].t <= at){ k = i; break; }
+  }
+  const ref = candles[Math.max(0, k)];
+  trade = {entry, stop, tp1, tp2, dir:side.dir, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending'};
+  if(k >= 0){ stepTrade(trade, ref.c, ref.c); markEnd(ref); }
+  for(let i = k+1; i < n && !FINAL.has(trade.status); i++){ if(stepTrade(trade, candles[i].h, candles[i].l)) markEnd(candles[i]); }
+  if(at > 0 && k < 0) toast('This signal is older than the candles this feed can load. Replay starts from the oldest loaded candle.', 6000);
   store.set('trade', trade); renderTrade(); draw();
 }
 const FINAL = new Set(['sl','tp','tp2','tp1sl']);
@@ -1833,8 +1890,8 @@ const dpOf = id => id.includes('JPY') ? 3 : id === 'XAGUSD' ? 3 : id === 'XAUUSD
 const symMap = (id = PID) => id === 'XAUUSD' ? GOLD : id === 'BTCUSD' ? BTC : KRFX.has(id) ? {kraken:id} : {};
 const SYM = s => s === 'td' ? PAIR[1] : symMap()[s];
 const TDI = {'1m':'1min','5m':'5min','15m':'15min','1h':'1h','4h':'4h','1d':'1day','1w':'1week'};
-SOURCES.td = {label:'Twelve Data', name:'Twelve Data',
-  url:(i,n) => `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(PAIR[1])}&interval=${TDI[i]}&outputsize=${Math.min(n,1000)}&timezone=UTC&order=ASC&apikey=${encodeURIComponent(prefs.key)}`,
+SOURCES.td = {label:'Twelve Data', name:'Twelve Data', hist:true,
+  url:(i,n,e) => `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(PAIR[1])}&interval=${TDI[i]}&outputsize=${Math.min(n,1000)}&timezone=UTC&order=ASC${e ? '&end_date='+encodeURIComponent(new Date(e).toISOString().slice(0,19).replace('T',' ')) : ''}&apikey=${encodeURIComponent(prefs.key)}`,
   parse:j => {
     if(j.status === 'error' || !Array.isArray(j.values)) throw new Error(j.message || 'bad reply');
     return j.values.map(v => ({t:Date.parse(v.datetime.length < 11 ? v.datetime+'T00:00:00Z' : v.datetime.replace(' ','T')+'Z'), o:+v.open, h:+v.high, l:+v.low, c:+v.close}));
@@ -2347,12 +2404,13 @@ function loadSignal(s){
   ['m-signals','m-news','m-notif'].forEach(closeM);
   if(fr){ prefs.frame = fr; savePrefs(); paintToolbar(); }
   lvPlaced = false; pickField = null; hint('');
-  sigPending = side.error ? null : {pid:known[0], trade:{entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2}};
+  sigPending = side.error ? null : {pid:known[0], trade:{entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2}, at:s.ms};
   if(pairChange) setPair(known[0]);            // resets the form and reloads the chart
   fillTrade({entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2});
-  setSigLink(side.error ? '' : s.id);
-  if(!pairChange && frameChange) loadChart();
-  else if(!pairChange) applySigPending();
+  setSigLink(side.error ? '' : s.id, s.ms);
+  if(!prefs.auto) setAuto(true);               // VIP only (checked above): no credit is spent, analysis shows with the signal
+  if(!pairChange && (frameChange || histNeeded())) loadChart();  // candles reload (older ones too), then runAnalysis() uses the signal time
+  else if(!pairChange){ applySigPending(); runAnalysis(); focusSignal(); draw(); }
   showTab('trade');
   if(overlay.matches) closeMobilePanel(); else setPanel(true);
   toast(side.error ? 'Signal loaded, but the levels look inconsistent: '+side.error : 'Signal loaded: '+known[1]+' '+s.dir+'.');
@@ -2361,29 +2419,35 @@ function applySigPending(){
   const p = sigPending; if(!p) return;
   sigPending = null;
   if(p.pid !== PID || !candles.length) return;
-  fillTrade(p.trade); placeTradeNow();
+  fillTrade(p.trade); placeTradeNow(p.at);
 }
 
 /* ---- Live signal edits: toast + badge, and re-draw the chart if that signal is on it ---- */
-function setSigLink(id){ loadedSigId = id || ''; store.set('sigLink', loadedSigId || null); }
+function setSigLink(id, ms){
+  const was = anaAnchor;
+  loadedSigId = id || ''; store.set('sigLink', loadedSigId || null);
+  anaAnchor = id ? (+ms || 0) : 0; store.set('sigAnchor', anaAnchor || null);
+  if(was && !anaAnchor && candles.length) runAnalysis();   // detached from the signal: back to the live analysis
+}
 /* Put a signal's levels on the chart without touching the user's panels, timeframe or open modals */
 function syncLoadedSignal(s){
   const known = PAIRS.find(p => p[0] === s.pid);
   if(!known || tradeSide(s.entry, s.stop, s.tp1, s.tp2).error) return false;   // keep what is drawn if the new levels are unusable
   const lvls = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2}, pairChange = known[0] !== PID;
   lvPlaced = false; pickField = null; hint('');
-  sigPending = {pid:known[0], trade:lvls};
+  sigPending = {pid:known[0], trade:lvls, at:s.ms};
   if(pairChange) setPair(known[0]);            // resets the form and reloads the chart, which applies sigPending
   fillTrade(lvls);
   if(!pairChange && candles.length) applySigPending();   // no candles yet: loadChart() applies it when they arrive
-  setSigLink(s.id);
+  setSigLink(s.id, s.ms);
+  if(!pairChange && candles.length){ if(histNeeded()) loadChart(); else runAnalysis(); }
   return true;
 }
 /* Page opened after an admin edit: make the saved chart trade match the current signal */
 function reconcileLoadedSignal(){
   if(!loadedSigId || !trade || sigPending || sigState !== 'live' || !isVipActive()) return;
   const s = sigDocs.find(x => x.id === loadedSigId); if(!s) return;
-  if(s.pid === PID && s.entry === trade.entry && s.stop === trade.stop && s.tp1 === trade.tp1 && (s.tp2 || 0) === (trade.tp2 || 0)) return;
+  if(s.pid === PID && s.entry === trade.entry && s.stop === trade.stop && s.tp1 === trade.tp1 && (s.tp2 || 0) === (trade.tp2 || 0) && (!s.ms || trade.placed === s.ms)) return;
   if(syncLoadedSignal(s)) toast('Signal Edited: ' + s.pair + ' ' + s.dir + ' · chart levels updated', 6000);
 }
 function onSigEdits(snap, prev){
