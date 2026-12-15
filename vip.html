@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Upgrade to VIP · MD AUTO ANALYZER</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M5 23l7-8 5 4 10-11' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f8fafc;--raise:#f1f5f9;--line:#e2e8f0;--ink:#090d16;--text:#111827;--muted:#475569;--blue:#2563eb;--blue2:#1d4ed8;--tint:#eff6ff;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);padding-bottom:env(safe-area-inset-bottom)}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;border:1px solid transparent;border-radius:8px;background:none}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.brand{font-weight:800;font-size:15px;letter-spacing:.07em;color:var(--ink)}.brand span{color:var(--blue)}
+.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:40px;padding:6px 18px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;font-weight:650;color:var(--ink)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}.btn.primary:hover{background:var(--blue2);border-color:var(--blue2)}.btn:disabled{opacity:.5}
+main{max-width:760px;margin:0 auto;padding:22px 16px 40px}
+h1{font-size:28px;line-height:1.15;color:var(--ink);letter-spacing:-.02em}h2{font-size:16px;color:var(--ink);margin:0 0 10px}
+.lead{color:var(--muted);margin:8px 0 18px;max-width:52ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.perks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:18px}
+.perks div{border:1px solid #bfdbfe;background:var(--tint);border-radius:12px;padding:10px 12px;color:var(--blue2);font-weight:600}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.plan{text-align:left;border:2px solid var(--line);border-radius:14px;padding:14px;background:#fff}
+.plan[aria-pressed="true"]{border-color:var(--blue);background:var(--tint)}
+.plan b{display:block;font-size:15px;color:var(--ink)}.plan .pr{font:700 22px var(--mono);color:var(--blue);margin:4px 0}.plan small{color:var(--muted)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.tabs button{border:1px solid var(--line);border-radius:999px;padding:4px 14px;font-weight:600;color:var(--muted);background:#fff}
+.tabs button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.pay{background:var(--ink);color:#e2e8f0;border-radius:12px;padding:12px 14px;font:13px/1.7 var(--mono);overflow-wrap:anywhere}
+label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-top:10px}
+input,textarea{display:block;width:100%;margin-top:4px;min-height:44px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:16px}
+.muted{color:var(--muted)}.small{font-size:12px}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 10px;border-radius:999px;border:1px solid var(--line)}
+.pill.approved{background:var(--blue);color:#fff;border-color:var(--blue)}.pill.pending{background:var(--tint);color:var(--blue2);border-color:#bfdbfe}.pill.rejected{background:var(--ink);color:#fff;border-color:var(--ink)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.note{border:1px solid #bfdbfe;background:var(--tint);color:var(--blue2);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-weight:600}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:999px;padding:9px 18px;max-width:90vw;z-index:9}
+</style>
+</head>
+<body>
+<header><div class="brand"><span>MD</span> AUTO ANALYZER</div><a class="btn" href="index.html">Back to chart</a></header>
+<main>
+  <h1>Upgrade to VIP</h1>
+  <p class="lead">Standard members get one free analysis. VIP removes the limit and unlocks every live signal.</p>
+  <div class="perks"><div>Unlimited Auto Analyze</div><div>Full live signals with Load on Chart</div><div>VIP-only update notifications</div></div>
+
+  <div class="card" id="needLogin" hidden><h2>Log in first</h2><p class="muted" style="margin-bottom:12px">Sign in on the main site, then come back to this page to choose a plan.</p><a class="btn primary" href="index.html">Go to log in</a></div>
+
+  <div id="buy" hidden>
+    <div class="note" id="vipNow" hidden></div>
+    <div class="card"><h2>1. Choose a plan</h2><div class="plans" id="plans"></div></div>
+    <div class="card"><h2>2. Pay</h2><div class="tabs" id="methods"></div><div class="pay" id="payInfo"></div>
+      <p class="muted small" style="margin-top:8px" id="payAmt"></p></div>
+    <form class="card" id="pf"><h2>3. Confirm your payment</h2>
+      <label>Payment reference / transaction ID<input name="ref" required maxlength="120" placeholder="Slip number, bank reference or transaction ID"></label>
+      <label>Note (optional)<textarea name="note" maxlength="300" rows="2"></textarea></label>
+      <button class="btn primary" id="pGo" style="margin-top:14px;width:100%">Submit payment for approval</button>
+      <p class="muted small" style="margin-top:8px">Approval is done by the admin after the payment is checked. Your VIP turns on automatically once approved.</p></form>
+    <div class="card"><h2>Your payments</h2><div id="pays"></div></div>
+  </div>
+</main>
+<div id="toast" hidden role="status"></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,collection,doc,addDoc,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+/* ===== EDIT THESE: your plans and where members should send payment ===== */
+const CURRENCY = 'LKR';
+const PLANS = [
+  {id:'7d',  name:'7 Days',           days:7,  price:2500},
+  {id:'30d', name:'1 Month (30d)',    days:30, price:7500},
+  {id:'90d', name:'3 Months (90d)',   days:90, price:18000}
+];
+const METHODS = [
+  {id:'bank', name:'Bank transfer', lines:['Bank: YOUR BANK NAME','Account name: YOUR NAME','Account no: 0000000000','Branch: YOUR BRANCH']},
+  {id:'usdt', name:'USDT (TRC20)',  lines:['Network: TRC20','Address: YOUR_WALLET_ADDRESS']}
+];
+
+const app = initializeApp({apiKey:"AIzaSyD1qdVVbnZaupb64g31GcouHNs1cA_6YG4",authDomain:"mdanalyzer-e7564.firebaseapp.com",projectId:"mdanalyzer-e7564",
+  storageBucket:"mdanalyzer-e7564.firebasestorage.app",messagingSenderId:"104236654213",appId:"1:104236654213:web:81e754c12bc970db8a53ec",measurementId:"G-RWPPF5YPMS"});
+const auth = getAuth(app), db = getFirestore(app), $ = id => document.getElementById(id);
+const h = (t,c,...k) => { const n = document.createElement(t); if(c) n.className = c; k.flat().forEach(x => x != null && n.append(x.nodeType ? x : document.createTextNode(x))); return n; };
+const money = n => CURRENCY + ' ' + n.toLocaleString('en-US');
+const fT = t => t ? new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
+const ms = v => !v ? 0 : typeof v === 'number' ? v : v.toMillis ? v.toMillis() : 0;
+let tT; const toast = m => { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tT); tT = setTimeout(() => $('toast').hidden = true, 4000); };
+let user = null, plan = PLANS[1], method = METHODS[0], unsubs = [];
+
+function paintPlans(){
+  $('plans').replaceChildren(...PLANS.map(p => { const b = h('button','plan', h('b','',p.name), h('div','pr',money(p.price)), h('small','',p.days + ' days of VIP')); b.type = 'button';
+    b.setAttribute('aria-pressed', p === plan); b.onclick = () => { plan = p; paintPlans(); paintPay(); }; return b; }));
+}
+function paintPay(){
+  $('methods').replaceChildren(...METHODS.map(m => { const b = h('button','',m.name); b.type = 'button'; b.setAttribute('aria-pressed', m === method); b.onclick = () => { method = m; paintPay(); }; return b; }));
+  $('payInfo').replaceChildren(...method.lines.map(l => h('div','',l)));
+  $('payAmt').textContent = 'Send exactly ' + money(plan.price) + ' for ' + plan.name + ', then confirm below.';
+}
+paintPlans(); paintPay();
+
+onAuthStateChanged(auth, u => {
+  unsubs.forEach(f => f()); unsubs = []; user = u;
+  $('needLogin').hidden = !!u; $('buy').hidden = !u; if(!u) return;
+  unsubs.push(onSnapshot(doc(db,'users',u.uid), s => { const d = s.data() || {}, ex = ms(d.vipExpiresAt);
+    $('vipNow').hidden = !(d.isVip === true && ex > Date.now());
+    $('vipNow').textContent = 'Your VIP is active until ' + new Date(ex).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) + '. A new purchase extends it.'; }));
+  unsubs.push(onSnapshot(query(collection(db,'payments'), where('uid','==',u.uid)), s => {
+    const list = s.docs.map(d => ({id:d.id, ...d.data({serverTimestamps:'estimate'})})).sort((a,b) => ms(b.createdAt) - ms(a.createdAt));
+    $('pays').replaceChildren(...(list.length ? list.map(p => h('div','row', h('div','', h('b','',p.planName + ' · ' + money(p.amount)), h('div','muted small',fT(ms(p.createdAt)) + ' · ' + p.method + ' · ' + p.reference)),
+      h('span','pill ' + p.status, {pending:'Pending review', approved:'Approved', rejected:'Rejected'}[p.status] || p.status))) : [h('p','muted','No payments yet.')]));
+  }, e => toast('Could not load payments: ' + (e.code || e.message))));
+});
+$('pf').onsubmit = async e => { e.preventDefault(); if(!user) return; const f = e.target; $('pGo').disabled = true;
+  try{ await addDoc(collection(db,'payments'), {uid:user.uid, name:user.displayName || '', email:user.email || '', planId:plan.id, planName:plan.name, days:plan.days, amount:plan.price,
+      currency:CURRENCY, method:method.name, reference:f.ref.value.trim(), note:f.note.value.trim(), status:'pending', createdAt:serverTimestamp()});
+    f.reset(); toast('Submitted. The admin will review it shortly.'); }
+  catch(x){ toast('Could not submit: ' + (x.code || x.message)); } finally{ $('pGo').disabled = false; } };
+</script>
+</body>
+</html>
