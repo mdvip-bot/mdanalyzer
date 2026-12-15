@@ -20,8 +20,10 @@
   *{box-sizing:border-box;margin:0;padding:0}
   [hidden]{display:none!important}
   html{-webkit-tap-highlight-color:transparent}
-  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:13px/1.45 var(--sans)}
-  body{display:flex;flex-direction:column;height:100vh;height:100dvh;
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--text);font:13px/1.45 var(--sans)}
+  /* Terminal layout: the body is a fixed-height flex column. The chart (main) takes all spare space and has a
+     minimum height, so on very short screens the body scrolls instead of squishing the chart. */
+  body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
   button,input,select,textarea{font:inherit;color:inherit}
   button{background:none;border:1px solid transparent;border-radius:8px;cursor:pointer;touch-action:manipulation;transition:background .15s,color .15s,border-color .15s,transform .1s}
@@ -30,7 +32,7 @@
   :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 
   /* ---- frosted top bar: brand · Chart / News · Log In or Account ---- */
-  header{flex:none;position:relative;z-index:30;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;height:54px;padding:0 16px;
+  header{flex:none;position:sticky;top:0;z-index:30;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;height:54px;padding:0 16px;
     background:rgba(255,255,255,.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid rgba(15,23,42,.08)}
   .brand{font-weight:800;font-size:15px;letter-spacing:.07em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .brand span{color:var(--blue)} .brand .bt{font-style:normal}
@@ -68,7 +70,7 @@
   .favbar button{flex:none;border:1px solid var(--line);border-radius:999px;padding:2px 13px;min-height:28px;font-weight:600;color:var(--muted);background:#fff}
   .favbar button[aria-pressed="true"]{border-color:var(--blue);color:#fff;background:var(--blue)}
 
-  main{flex:1;display:flex;min-height:0;min-width:0}
+  main{flex:1 1 0;display:flex;min-height:340px;min-width:0}
   #chartArea{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff}
   #chartArea.max{position:fixed;inset:0;z-index:50;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
   .toolbar{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid var(--line);min-width:0;background:#fff}
@@ -77,9 +79,9 @@
   .scroller button,.toolbar>button{flex:none;min-height:32px;min-width:36px;padding:3px 10px;color:var(--muted);font-weight:600}
   .scroller button:hover,.toolbar>button:hover{color:var(--ink)}
   .scroller button[aria-pressed="true"]{background:var(--tint);color:var(--blue2);border-color:#bfdbfe}
-  #charts{flex:1;position:relative;min-height:0;overflow:hidden;background:#fff}
+  #charts{flex:1 1 0;position:relative;min-height:220px;overflow:hidden;background:#fff;contain:layout paint;overscroll-behavior:contain}
   #charts.kz{box-shadow:inset 0 2px 0 var(--blue)}
-  #cv{display:block;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+  #cv{display:block;position:absolute;left:0;top:0;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
   #hint{position:absolute;left:50%;top:24px;transform:translateX(-50%);background:var(--ink);color:#fff;font-weight:650;padding:6px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 20px #0f172a33}
   .toolbar .auto{border-color:var(--blue);color:var(--blue2);white-space:nowrap;border-radius:999px;padding:3px 14px}
   .toolbar .auto[aria-pressed="true"]{background:var(--blue);color:#fff}
@@ -141,7 +143,7 @@
   .grab::after{content:"";position:absolute;left:50%;top:9px;width:42px;height:4px;margin-left:-21px;border-radius:2px;background:#cbd5e1}
   #toolsBtn{display:none;flex:none}
   nav.mobile{display:none}
-  .foot{flex:none;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;padding:6px 16px;border-top:1px solid var(--line);background:#fff;color:var(--muted);font-size:11px}
+  .foot{flex:none;margin-top:auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;padding:6px 16px;border-top:1px solid var(--line);background:#fff;color:var(--muted);font-size:11px}
   .foot span:first-child{color:var(--ink);font-weight:600}
 
   /* ---- tags / modals / toast ---- */
@@ -238,6 +240,11 @@
   .sst.tp{background:var(--blue);color:#fff;border-color:var(--blue)}
   .sst.sl{background:var(--ink);color:#fff;border-color:var(--ink)}
   .sst.closed{background:var(--raise);color:var(--muted)}
+  .sedit{font:700 10.5px var(--sans);letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;white-space:nowrap}
+  .sigeditnote{font-size:11.5px;color:#9a3412;margin:2px 0 4px}
+  .sig.flash{animation:sigflash 1.8s ease-out}
+  @keyframes sigflash{0%{box-shadow:0 0 0 3px #fdba74;background:#fff7ed}100%{box-shadow:0 0 0 0 transparent;background:#fff}}
+  @media (prefers-reduced-motion:reduce){.sig.flash{animation:none}}
   .lvls{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin:10px 0 6px}
   .lvl{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 9px;min-width:0}
   .lvl span{display:block;font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.05em;text-transform:uppercase}
@@ -284,10 +291,12 @@
     input,select,textarea{font-size:16px;min-height:44px}
     .btn,.tabs button{min-height:44px}
     .credit{font-size:10px}
-    .foot{font-size:10px;padding:5px 12px 20px;gap:0 12px}
+    .foot{font-size:10px;padding:5px 12px 6px;gap:0 12px}
+    main{min-height:max(380px,56dvh)}
+    body{padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
     .pane{padding-bottom:44px}
     #toast{bottom:calc(var(--nav) + 14px + env(safe-area-inset-bottom))}
-    nav.mobile{display:flex;border-top:1px solid var(--line);background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding:0 4px;height:var(--nav);align-items:stretch}
+    nav.mobile{display:flex;position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom);z-index:40;border-top:1px solid var(--line);background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding:0 4px;height:var(--nav);align-items:stretch}
     nav.mobile button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:0;border:0;border-radius:0;font-size:10.5px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
     nav.mobile svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
     nav.mobile circle{fill:currentColor;stroke:none}
@@ -324,6 +333,9 @@
     header{height:42px} .sub{padding:2px 12px}
     .hbtn{min-height:34px} #panelBtn{display:inline-block}
     nav.mobile,.credit,.foot .fd{display:none}
+    body{padding-bottom:env(safe-area-inset-bottom)}
+    main{min-height:0}
+    #charts{min-height:140px}
     .foot{padding:3px 12px}
     .toolbar{flex-wrap:nowrap;padding:2px 6px}
     .toolbar .scroller{flex:1 1 0;order:0}
@@ -1512,6 +1524,18 @@ function paintTrade(pw){
   g.fillRect(ax-19, d>0 ? y+17 : y-35, 38, 18);
   g.fillStyle = '#fff'; g.font = '700 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(d>0?'BUY':'SELL', ax, d>0 ? y+26.5 : y-25.5);
+  // live running pips: only after the entry price has been touched
+  const lp = tradePips(t);
+  if(lp){
+    const txt = `${lp.pips >= 0 ? '+' : ''}${lp.pips.toFixed(1)} pips${lp.live ? '' : ' · closed'}`;
+    g.font = '700 12px sans-serif';
+    const tw = g.measureText(txt).width + 16, px = Math.max(x + 4, right - tw - 6);
+    const py = Math.min(plotH() - 12, Math.max(12, Y(lp.price)));
+    g.fillStyle = lp.pips >= 0 ? '#16a34a' : '#dc2626';
+    g.fillRect(px, py - 10, tw, 20);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText(txt, px + 8, py + 0.5);
+  }
 }
 
 /* ---- size ---- */
@@ -1680,6 +1704,25 @@ function placeTradeNow(){
   store.set('trade', trade); renderTrade(); draw();
 }
 const FINAL = new Set(['sl','tp','tp2','tp1sl']);
+/* Pip size per pair (XAUUSD: 1 pip = $0.10, same as the Risk tab default) */
+const pipOf = id => id === 'XAUUSD' ? 0.1 : id === 'XAGUSD' ? 0.01 : id === 'BTCUSD' ? 1 : id.includes('JPY') ? 0.01 : 0.0001;
+/* Running pips from ENTRY. null until the entry price has been touched.
+   Live trade = distance from entry to the current price; closed trade = frozen at the SL / TP that ended it. */
+function tradePips(t){
+  if(!t || !candles.length || t.status === 'pending') return null;
+  let price, live = false;
+  if(t.status === 'sl' || t.status === 'tp1sl') price = t.stop;
+  else if(t.status === 'tp' || t.status === 'tp2') price = t.tp2 || t.tp1;
+  else { price = candles[candles.length-1].c; live = true; }
+  return {pips:(price - t.entry) * t.dir / pipOf(PID), price, live};
+}
+function paintLivePips(){
+  const o = $('livePips'); if(!o) return;
+  const p = tradePips(trade);
+  if(!p){ o.textContent = trade ? 'Waiting for entry…' : '—'; o.className = 'muted'; return; }
+  o.textContent = `${p.pips >= 0 ? '+' : ''}${p.pips.toFixed(1)} pips${p.live ? ' (live)' : ' (closed)'}`;
+  o.className = p.pips >= 0 ? 'up' : 'down';
+}
 function markEnd(c){ if(trade && FINAL.has(trade.status) && !trade.endT) trade.endT = c.t; }
 function liveTrade(){
   if(!trade || !candles.length) return;
@@ -1704,9 +1747,11 @@ function renderTrade(error){
   box.replaceChildren(
     el('div', 'big ' + (t.dir>0?'up':'down'), t.dir>0?'BUY':'SELL'),
     row('Status', STATUS[t.status], t.status==='sl'?'down':t.status.startsWith('tp')?'up':'gold'),
+    row('Running pips', '—'),
     row('Risk per unit', '$'+risk.toFixed(DP)),
     row('Reward : risk (TP1)', (Math.abs(t.tp1-t.entry)/risk).toFixed(2)+' : 1'),
     ...(t.tp2 ? [row('Reward : risk (TP2)', (Math.abs(t.tp2-t.entry)/risk).toFixed(2)+' : 1')] : []));
+  box.children[2].lastChild.id = 'livePips'; paintLivePips();
 }
 function applyPick(price){
   tradeForm.elements[pickField].value = price.toFixed(DP);
@@ -1717,6 +1762,7 @@ function applyPick(price){
   placeTrade();
 }
 tradeForm.addEventListener('change', placeTrade);
+tradeForm.addEventListener('change', () => setSigLink(''));   // a manual change detaches the chart from the signal, so live edits never overwrite it
 tradeForm.addEventListener('change', () => { if(!lvPlaced) return; const v = Object.fromEntries(LEVELS.map(k => [k, level(k)])); if(v.entry > 0 && v.stop > 0 && v.tp1 > 0){ lv = v; lvEdited = true; renderAnalysis(); } });
 tradeForm.addEventListener('submit', e => { e.preventDefault(); placeTrade(); });
 tradeForm.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
@@ -1725,7 +1771,7 @@ tradeForm.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
   if(overlay.matches) setPanel(false);
   hint('Tap the chart at the '+b.dataset.name+' price');
 });
-$('clearTrade').onclick = () => { lvPlaced = false; trade = null; pickField = null; hint(''); store.set('trade', null); tradeForm.reset(); renderTrade(); draw(); };
+$('clearTrade').onclick = () => { setSigLink(''); lvPlaced = false; trade = null; pickField = null; hint(''); store.set('trade', null); tradeForm.reset(); renderTrade(); draw(); };
 $('toCalc').onclick = () => {
   if(!trade) return renderTrade('Set the levels first.');
   riskForm.elements.entry.value = trade.entry; riskForm.elements.stop.value = trade.stop; riskForm.elements.target.value = trade.tp1;
@@ -1812,7 +1858,7 @@ function setPair(id, init){
   if(!init){
     if(p[0] === PID){ closeM('m-pairs'); return; }
     prefs.offs[PID] = +prefs.offset || 0; prefs.offset = prefs.offs[p[0]] || 0;
-    trade = null; store.set('trade', null); tradeForm.reset(); pickField = null; hint(''); renderTrade();
+    trade = null; store.set('trade', null); tradeForm.reset(); pickField = null; hint(''); renderTrade(); setSigLink('');
   }
   PID = p[0]; PAIR = p; DP = dpOf(PID); prefs.pair = PID;
   drawings = store.get(DK(), []); if(!Array.isArray(drawings)) drawings = [];
@@ -2026,6 +2072,12 @@ let idTok = '', offlineSent = false, expSent = '', hbT = null, expT = null, pend
 let unsubUser = null, unsubSig = null, unsubNotif = null;
 let sigDocs = [], sigState = 'idle', sigErr = '', sigFilter = 'all', sigFirst = true;
 let notifDocs = [], notifErr = '', notifFirst = true, localRead = new Set();
+var loadedSigId = '';   // id of the signal whose levels are on the chart now (so live edits can re-draw it); var: read by early handlers
+try{ if(trade) loadedSigId = String(store.get('sigLink', '') || ''); }catch(e){}
+const sigEdits = new Map(), sigFlash = new Set();   // session-only: id -> {at, labels}; ids to flash on the next render
+const SIG_FIELDS = [['pair','Pair'],['dir','Direction'],['tf','Timeframe'],['st','Status'],['entry','Entry'],['stop','Stop loss'],['tp1','TP1'],['tp2','TP2'],['notes','Notes']];
+const ED_LBL = {pair:'Pair',direction:'Direction',timeframe:'Timeframe',status:'Status',entry:'Entry',stopLoss:'Stop loss',tp1:'TP1',tp2:'TP2',note:'Notes'};
+const CHART_KEYS = ['pid','entry','stop','tp1','tp2'];
 const TZ = 'Asia/Colombo';
 const LOCK_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
@@ -2128,7 +2180,7 @@ function startWatchers(){
     acctData = snap.data({serverTimestamps:'estimate'});
     checkExpiry();
     if(!$('m-acct').hidden) renderAcct();
-    if(vipKey() !== was){ renderSignals(); renderNotifs(); paintPush(); }
+    if(vipKey() !== was){ renderSignals(); renderNotifs(); paintPush(); reconcileLoadedSignal(); }
   }, e => console.warn('User listener', e));
   unsubNotif = Fs.onSnapshot(Fs.query(Fs.collection(fbDb,'notifications'), Fs.orderBy('createdAt','desc'), Fs.limit(50)), snap => {
     const first = notifFirst; notifFirst = false; notifErr = '';
@@ -2176,7 +2228,8 @@ function sigNorm(id, d){
   dir = /BUY|LONG/.test(dir) ? 'BUY' : /SELL|SHORT/.test(dir) ? 'SELL' : (entry && stop ? (stop < entry ? 'BUY' : 'SELL') : 'BUY');
   const tf = String(g('timeframe','tf','interval'));
   return {id, pid, pair:known ? known[1] : (raw || '—'), dir, tf:tf ? tf.toUpperCase() : '', tfId:tfId(tf), entry, stop, tp1, tp2,
-    st:stKey(g('status')), ms:toMs(g('createdAt','publishedAt','timestamp')), notes:String(g('notes','note','comment') || '')};
+    st:stKey(g('status')), ms:toMs(g('createdAt','publishedAt','timestamp')), notes:String(g('notes','note','comment') || ''),
+    edAt:toMs(d.editedAt), edFields:Array.isArray(d.editedFields) ? d.editedFields : []};
 }
 function startSignals(){
   if(unsubSig){ try{ unsubSig(); }catch{} unsubSig = null; }
@@ -2186,6 +2239,7 @@ function startSignals(){
   const Fs = fb.Fs;
   try{
     unsubSig = Fs.onSnapshot(Fs.query(Fs.collection(fbDb,'signals'), Fs.orderBy('createdAt','desc'), Fs.limit(100)), snap => {
+      const prevSigs = new Map(sigDocs.map(x => [x.id, x]));
       sigDocs = snap.docs.map(d => sigNorm(d.id, d.data({serverTimestamps:'estimate'}))).filter(Boolean).sort((a,b) => b.ms - a.ms);
       sigState = 'live'; sigErr = '';
       if(!sigFirst) snap.docChanges().forEach(ch => {
@@ -2195,7 +2249,8 @@ function startSignals(){
         if($('m-signals').hidden) $('sigDot').hidden = false;
         if(isVipActive()){ toast('New signal: '+s.pair+' '+s.dir, 5000); systemSignalAlert(s); }
       });
-      sigFirst = false; renderSignals();
+      if(!sigFirst) onSigEdits(snap, prevSigs); else reconcileLoadedSignal();
+      sigFirst = false; renderSignals(); sigFlash.clear();
     }, e => {
       sigState = 'error';
       sigErr = e.code === 'permission-denied'
@@ -2215,12 +2270,18 @@ function sigCard(s, vip){
   const top = el('div','sigtop');
   top.append(el('span','sigpair', s.pair), el('span','dirb ' + (s.dir === 'BUY' ? 'buy' : 'sell'), s.dir));
   if(s.tf) top.append(el('span','tfc', s.tf));
+  const ed = sigEdits.get(s.id), edAt = ed ? ed.at : (s.edAt && Date.now() - s.edAt < 864e5 ? s.edAt : 0);
+  const edLabels = ed ? ed.labels : s.edFields.map(k => ED_LBL[k]).filter(Boolean);
+  if(sigFlash.has(s.id)) c.classList.add('flash');
+  if(edAt) top.append(el('span','sedit','Signal Edited'));
   top.append(el('span','sst ' + ST_CLS[s.st], ST_LBL[s.st]));
   const lv = el('div','lvls');
   const mk = (k, v, cls) => { const d = el('div','lvl ' + cls + (vip ? '' : ' lock')); d.append(el('span','',k), el('b','', vip ? fv(v, s.pid) : '••••')); return d; };
   lv.append(mk('Entry', s.entry, ''), mk('Stop loss', s.stop, 'sl'), mk('TP1', s.tp1, 'tp'));
   if(s.tp2) lv.append(mk('TP2', s.tp2, 'tp'));
-  c.append(top, lv);
+  c.append(top);
+  if(edAt) c.append(el('div','sigeditnote','Edited ' + fmtTime(edAt) + (edLabels.length ? ' · ' + edLabels.join(', ') + ' changed' : '')));
+  c.append(lv);
   if(vip && s.notes) c.append(el('div','signote', s.notes));
   const foot = el('div','sigfoot');
   foot.append(el('span','muted small', fmtTime(s.ms)));
@@ -2289,6 +2350,7 @@ function loadSignal(s){
   sigPending = side.error ? null : {pid:known[0], trade:{entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2}};
   if(pairChange) setPair(known[0]);            // resets the form and reloads the chart
   fillTrade({entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2});
+  setSigLink(side.error ? '' : s.id);
   if(!pairChange && frameChange) loadChart();
   else if(!pairChange) applySigPending();
   showTab('trade');
@@ -2300,6 +2362,51 @@ function applySigPending(){
   sigPending = null;
   if(p.pid !== PID || !candles.length) return;
   fillTrade(p.trade); placeTradeNow();
+}
+
+/* ---- Live signal edits: toast + badge, and re-draw the chart if that signal is on it ---- */
+function setSigLink(id){ loadedSigId = id || ''; store.set('sigLink', loadedSigId || null); }
+/* Put a signal's levels on the chart without touching the user's panels, timeframe or open modals */
+function syncLoadedSignal(s){
+  const known = PAIRS.find(p => p[0] === s.pid);
+  if(!known || tradeSide(s.entry, s.stop, s.tp1, s.tp2).error) return false;   // keep what is drawn if the new levels are unusable
+  const lvls = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2}, pairChange = known[0] !== PID;
+  lvPlaced = false; pickField = null; hint('');
+  sigPending = {pid:known[0], trade:lvls};
+  if(pairChange) setPair(known[0]);            // resets the form and reloads the chart, which applies sigPending
+  fillTrade(lvls);
+  if(!pairChange && candles.length) applySigPending();   // no candles yet: loadChart() applies it when they arrive
+  setSigLink(s.id);
+  return true;
+}
+/* Page opened after an admin edit: make the saved chart trade match the current signal */
+function reconcileLoadedSignal(){
+  if(!loadedSigId || !trade || sigPending || sigState !== 'live' || !isVipActive()) return;
+  const s = sigDocs.find(x => x.id === loadedSigId); if(!s) return;
+  if(s.pid === PID && s.entry === trade.entry && s.stop === trade.stop && s.tp1 === trade.tp1 && (s.tp2 || 0) === (trade.tp2 || 0)) return;
+  if(syncLoadedSignal(s)) toast('Signal Edited: ' + s.pair + ' ' + s.dir + ' · chart levels updated', 6000);
+}
+function onSigEdits(snap, prev){
+  const edits = [];
+  snap.docChanges().forEach(ch => {
+    if(ch.type !== 'modified' || ch.doc.metadata.hasPendingWrites) return;
+    const s = sigDocs.find(x => x.id === ch.doc.id), o = prev.get(ch.doc.id);
+    if(!s || !o) return;
+    const changed = SIG_FIELDS.filter(([k]) => s[k] !== o[k]);
+    if(changed.length) edits.push({s, o, labels:changed.map(c => c[1])});   // no field changed (timestamp-only write): no notice
+  });
+  if(!edits.length) return;
+  let synced = false;
+  edits.forEach(({s, o, labels}) => {
+    sigEdits.set(s.id, {at:Date.now(), labels}); sigFlash.add(s.id);
+    if(loadedSigId === s.id && isVipActive() && CHART_KEYS.some(k => s[k] !== o[k]) && syncLoadedSignal(s)) synced = true;
+    if(isVipActive()) systemSignalAlert(s, true);
+  });
+  if($('m-signals').hidden) $('sigDot').hidden = false;
+  const one = edits[0];
+  toast(edits.length === 1
+    ? 'Signal Edited: ' + one.s.pair + ' ' + one.s.dir + ' · ' + one.labels.join(', ') + ' updated' + (synced ? ' · chart updated' : '')
+    : 'Signal Edited: ' + edits.length + ' signals updated' + (synced ? ' · chart updated' : ''), 6000);
 }
 
 /* ---- Notifications ---- */
@@ -2441,13 +2548,13 @@ if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('messa
   if(e.data && e.data.type === 'OPEN_SIGNAL') wantSignalId = e.data.id;
 });
 // signal arrives while this page is open: system notification when the tab is hidden (works without the server)
-async function systemSignalAlert(s){
+async function systemSignalAlert(s, edited){
   try{
     if(perm() !== 'granted' || !document.hidden) return;
-    const opts = {body:(s.tf ? s.tf+' · ' : '')+'Tap to view it on the chart', tag:'sig-'+s.id, data:{signalId:s.id}};
+    const opts = {body:(s.tf ? s.tf+' · ' : '')+(edited ? 'Levels or notes were updated · tap to view it on the chart' : 'Tap to view it on the chart'), tag:(edited ? 'sigedit-' : 'sig-')+s.id, data:{signalId:s.id}}, ttl = (edited ? 'Signal Edited: ' : 'New signal: ')+s.pair+' '+s.dir;
     const r = swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
-    if(r) r.showNotification('New signal: '+s.pair+' '+s.dir, opts);
-    else{ const n = new Notification('New signal: '+s.pair+' '+s.dir, opts); n.onclick = () => { focus(); wantSignalId = s.id; n.close(); }; }
+    if(r) r.showNotification(ttl, opts);
+    else{ const n = new Notification(ttl, opts); n.onclick = () => { focus(); wantSignalId = s.id; n.close(); }; }
   }catch(e){ console.warn(e); }
 }
 if(pushOk()) registerSW();
@@ -2549,7 +2656,7 @@ renderTrade();
 setAuto(prefs.auto && !!user);
 loadChart();
 setInterval(poll, 1000);                         // live price: the running candle updates every second
-setInterval(() => { if(!document.hidden && candles.length) draw(); }, 1000);   // keeps the close countdown ticking
+setInterval(() => { if(!document.hidden && candles.length){ draw(); paintLivePips(); } }, 1000);   // keeps the close countdown ticking
 document.addEventListener('visibilitychange', () => { if(!document.hidden) poll(); });
 setInterval(paintFeed, 5000);
 })();
