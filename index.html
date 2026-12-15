@@ -431,9 +431,10 @@
       <div class="grid">
         <label class="wide">Price source<select id="source"><option value="auto">Auto</option><option value="xau">XAUUSDT · Binance Futures</option><option value="bybit">XAUTUSDT · Bybit</option><option value="okx">XAUT/USDT · OKX</option><option value="paxg">PAXG/USDT · Binance (gold token)</option><option value="kraken">PAXG/USD · Kraken (gold token)</option></select></label>
         <label class="wide">Broker price offset ($) — broker price minus chart price<input id="offset" inputmode="text"></label>
-        <label class="wide">Twelve Data API key (optional: true FX / metals feed)<input id="tdKey" type="password" autocomplete="off" placeholder="Free key from twelvedata.com"></label>
+        <label class="wide">Match to real price — type the price your broker shows right now<span style="display:flex;gap:6px"><input id="realPx" inputmode="decimal" placeholder="e.g. 3706.00" style="flex:1"><button class="btn blue" id="matchPx" type="button">Match</button></span></label>
+        <label class="wide">Twelve Data API key (free) — makes XAU/USD match true spot<input id="tdKey" type="password" autocomplete="off" placeholder="Free key from twelvedata.com"></label>
         <div class="checks wide" style="grid-template-columns:1fr;margin:0"><label><input type="checkbox" id="autoPng">Auto-download PNG after Auto Analyze</label></div>
-        <p class="muted small wide" style="grid-column:1/-1">The key is stored only in this browser. The free plan allows about 800 requests a day, so that feed refreshes every 2 minutes.</p>
+        <p class="muted small wide" style="grid-column:1/-1">The key is stored only in this browser. With a key, the chart keeps its live feed and re-syncs to true XAU/USD spot every 2 minutes (well inside the free plan's 800 requests a day).</p>
       </div>
     </div>
 
@@ -578,7 +579,7 @@
   </div>
   <div class="crcard"><div class="muted small" style="margin-bottom:6px">Recent usage</div><div id="crLog"></div></div>
   <p class="muted small">Standard members get 1 free Auto Analyze run. VIP members have unlimited analysis. Chart updates, drawings and PNG downloads are always free.</p>
-  <div class="btns"><a class="btn blue" id="upgradeBtn" href="vip.html">Upgrade to VIP</a><button class="btn primary" id="signOut">Sign Out</button></div>
+  <div class="btns"><button class="btn" id="pushBtn" type="button" hidden>🔔 Enable signal alerts</button><a class="btn blue" id="upgradeBtn" href="vip.html">Upgrade to VIP</a><button class="btn primary" id="signOut">Sign Out</button></div>
 </div></div>
 <div class="modal" id="m-news" hidden><div class="mbox" role="dialog" aria-label="News">
   <div class="mhead"><b>News</b><button class="btn" data-close aria-label="Close">✕</button></div>
@@ -1195,6 +1196,8 @@ async function loadChart(){
     if(r.rows){
       candles = r.rows; activeSource = r.src; lastOk = Date.now();
       resetView(); message(''); replayTrade(); applySigPending(); runAnalysis(); paintFeed(); draw();
+      calibrate(true);
+      if(PID === 'XAUUSD' && !prefs.key && !keyHinted){ keyHinted = true; toast('For true XAU/USD spot, add a free Twelve Data key in Analyze → Data.', 6000); }
       return;
     }
     fails.push(SOURCES[r.src].name+': '+r.error.message);
@@ -1203,9 +1206,29 @@ async function loadChart(){
   message('Could not load live '+PAIR[1]+' prices.', loadChart,
     fails.join('  ·  ') + '. "Failed to fetch" usually means the site is blocked on your network. Try another network or a VPN.');
 }
-let polling = false;
+let calAt = 0, calBusy = false, keyHinted = false;
+/* Live candles come from a gold-token feed that sits a few dollars off spot. With a Twelve Data key we read true
+   XAU/USD spot every 2 minutes and shift the whole chart to it, so the price follows real XAU/USD second by second. */
+async function calibrate(force){
+  if(calBusy || !prefs.key || PID !== 'XAUUSD' || prefs.source !== 'auto' || !activeSource || activeSource === 'td' || document.hidden || !candles.length) return;
+  if(!force && Date.now()-calAt < 120000) return;
+  calBusy = true; calAt = Date.now();
+  const mine = gen, ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
+  try{
+    const res = await fetch(`https://api.twelvedata.com/price?symbol=${encodeURIComponent(PAIR[1])}&apikey=${encodeURIComponent(prefs.key)}`, {signal:ctl.signal, cache:'no-store'});
+    const spot = +(await res.json()).price;
+    if(mine !== gen || !(spot > 0) || !candles.length) return;
+    const delta = spot - candles[candles.length-1].c;
+    if(Math.abs(delta) < 0.2) return;                      // already on spot
+    for(const k of candles){ k.o += delta; k.h += delta; k.l += delta; k.c += delta; }
+    prefs.offset = Math.round(((+prefs.offset || 0) + delta)*100)/100; savePrefs(); $('offset').value = prefs.offset;
+    liveTrade(); draw(); paintFeed();
+  }catch{} finally{ clearTimeout(tm); calBusy = false; }
+}
+let polling = false, krLast = 0;
 async function poll(){
   if(polling || !activeSource || document.hidden || (activeSource === 'td' && Date.now()-tdLast < 120000)) return;
+  if(activeSource === 'kraken'){ if(Date.now()-krLast < 4000) return; krLast = Date.now(); }   // Kraken sends the whole history each time
   polling = true; if(activeSource === 'td') tdLast = Date.now();
   const mine = gen;
   try{
@@ -1229,7 +1252,7 @@ async function poll(){
     lastOk = Date.now();
     liveTrade();
     if(closed) runAnalysis();
-    draw();
+    draw(); calibrate();
   }catch{
     if(mine === gen && ++failStreak >= 5){ polling = false; return loadChart(); }   // look for a working source again
   }
@@ -1257,7 +1280,7 @@ function paintFeed(){
 
 /* ================= Canvas chart ================= */
 const cv = $('cv'), g = cv.getContext('2d');
-const AXIS_W = 66, AXIS_H = 22;
+const AXIS_W = 66, AXIS_H = 22, EXT = 6;   // EXT = how many bars a zone / trade box reaches past the newest candle
 const view = {bar:8, end:0, zoom:1, shift:0};
 let W = 0, H = 0, scale = {min:0, max:1}, cross = null, tool = null, pending = null;
 let drawings = store.get(DK(), []);
@@ -1314,6 +1337,11 @@ function axisTag(price, color, text){
   g.fillStyle = '#fff'; g.font = '600 11px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
   g.fillText(text || price.toFixed(DP), plotW()+5, y+0.5);
 }
+function fmtCD(ms){
+  const s0 = Math.max(0, Math.floor(ms/1000)), d = Math.floor(s0/86400), h = Math.floor(s0%86400/3600),
+    m = Math.floor(s0%3600/60), s = s0%60, p = v => String(v).padStart(2,'0');
+  return d ? `${d}d ${p(h)}h` : h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+}
 function niceStep(range, count){
   const raw = range/count, mag = 10 ** Math.floor(Math.log10(raw)), r = raw/mag;
   return (r < 1.5 ? 1 : r < 3.5 ? 2 : r < 7.5 ? 5 : 10) * mag;
@@ -1361,12 +1389,14 @@ function render(){
   g.save(); g.beginPath(); g.rect(0,0,pw,ph); g.clip();
   used = [];
   const an = prefs.auto && result, show = prefs.show;
-  // zones go under the candles
+  // zones go under the candles; they stop a few bars after the newest candle and grow as new candles form
+  const rEdge = Math.min(pw, X(n-1+EXT));
   const box = (z, fill, stroke, label) => {
     const x = Math.max(0, X(z.i)), y = Y(z.top), h = Math.max(1, Y(z.bottom)-y);
-    g.fillStyle = fill; g.fillRect(x,y,pw-x,h);
-    if(stroke){ g.strokeStyle = stroke; g.lineWidth = 1; g.strokeRect(x+.5,y+.5,pw-x,h); }
-    tag(label, pw-4, y+Math.min(h/2,8), stroke || '#64748b', 'right');
+    if(x >= rEdge) return;
+    g.fillStyle = fill; g.fillRect(x,y,rEdge-x,h);
+    if(stroke){ g.strokeStyle = stroke; g.lineWidth = 1; g.strokeRect(x+.5,y+.5,rEdge-x,h); }
+    tag(label, rEdge-4, y+Math.min(h/2,8), stroke || '#64748b', 'right');
   };
   if(an && show.fvg) result.fvgs.forEach(z => box(z, z.dir>0?'#2563eb1f':'#4755691f', null, (z.dir>0?'Bull':'Bear')+' FVG'));
   if(an && show.ob) result.obs.forEach(z => box(z, z.dir>0?'#2563eb2b':'#1118272b', z.dir>0?'#2563eb':'#111827', (z.dir>0?'Bull':'Bear')+' OB'+(z.tested?' (tested)':'')));
@@ -1418,6 +1448,15 @@ function render(){
     if(trade.tp2) axisTag(trade.tp2,'#1d4ed8');
   }
   axisTag(c.c, c.c>=c.o?'#2563eb':'#111827');
+  {   // time left until the running candle closes, right under the price tag
+    const cy = Y(c.c), left = c.t + STEP[prefs.frame] - Date.now();
+    if(cy > -10 && cy < ph + 10){
+      const ty = cy + 9 + 15 < ph ? cy + 9 : cy - 24;
+      g.fillStyle = '#334155'; g.fillRect(pw, ty, AXIS_W, 15);
+      g.fillStyle = '#fff'; g.font = '600 11px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillText(fmtCD(left), pw+5, ty+8);
+    }
+  }
 
   const at = cross && cross.x < pw && cross.y < ph ? cross : null;
   const k = at ? candles[Math.round(iAt(at.x))] || c : c;
@@ -1449,18 +1488,25 @@ function paintDrawing(d, pw){
   }
 }
 function paintTrade(pw){
-  const t = trade, x = Math.max(0, Math.min(X(iOf(t.placed)), pw-90));
-  const zone = (a,b,fill) => { g.fillStyle = fill; g.fillRect(x, Math.min(Y(a),Y(b)), pw-x, Math.abs(Y(a)-Y(b))); };
+  const t = trade, n = candles.length;
+  // box starts at the candle where the trade was placed and stops a few bars after the newest candle
+  // (or just after the candle that closed the trade), so it grows as the market moves on
+  const i0 = Math.max(0, Math.floor(iOf(t.placed)));
+  const x = Math.max(0, X(i0) - view.bar/2);
+  const iEnd = t.endT ? iOf(t.endT) + 2 : n-1 + EXT;
+  const right = Math.min(pw, Math.max(X(iEnd), x + 150));
+  if(x >= pw || right <= x) return;
+  const zone = (a,b,fill) => { g.fillStyle = fill; g.fillRect(x, Math.min(Y(a),Y(b)), right-x, Math.abs(Y(a)-Y(b))); };
   zone(t.entry, t.stop, '#11182726');
   zone(t.entry, t.tp2 || t.tp1, '#2563eb22');
   const rr = p => (Math.abs(p-t.entry)/Math.abs(t.entry-t.stop)).toFixed(1)+'R';
-  const lv = (p,color,text) => { line(x,Y(p),pw,Y(p),color,[],1.5); tag(text, x+4, Y(p), color); };
+  const lv = (p,color,text) => { line(x,Y(p),right,Y(p),color,[],1.5); tag(text, x+4, Y(p), color); };
   lv(t.entry,'#2563eb',`ENTRY ${t.entry.toFixed(DP)}`);
   lv(t.stop,'#111827',`SL ${t.stop.toFixed(DP)}`);
   lv(t.tp1,'#2563eb',`TP1 ${t.tp1.toFixed(DP)} · ${rr(t.tp1)}`);
   if(t.tp2) lv(t.tp2,'#2563eb',`TP2 ${t.tp2.toFixed(DP)} · ${rr(t.tp2)}`);
   // BUY / SELL arrow at the entry
-  const y = Y(t.entry), d = t.dir, ax = Math.min(x+100, pw-22), color = d>0 ? '#2563eb' : '#111827';
+  const y = Y(t.entry), d = t.dir, ax = Math.min(x+44, right-22), color = d>0 ? '#2563eb' : '#111827';
   g.fillStyle = color; g.beginPath(); g.moveTo(ax,y+d*3); g.lineTo(ax-8,y+d*17); g.lineTo(ax+8,y+d*17); g.fill();
   g.fillRect(ax-19, d>0 ? y+17 : y-35, 38, 18);
   g.fillStyle = '#fff'; g.font = '700 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -1629,18 +1675,22 @@ function placeTradeNow(){
   }
   const c = candles[candles.length-1];
   trade = {entry, stop, tp1, tp2, dir:side.dir, placed:Date.now(), fromAbove:c.c >= entry, status:'pending'};
-  stepTrade(trade, c.c, c.c);
+  stepTrade(trade, c.c, c.c); markEnd(c);
   store.set('trade', trade); renderTrade(); draw();
 }
+const FINAL = new Set(['sl','tp','tp2','tp1sl']);
+function markEnd(c){ if(trade && FINAL.has(trade.status) && !trade.endT) trade.endT = c.t; }
 function liveTrade(){
   if(!trade || !candles.length) return;
   const c = candles[candles.length-1];
-  if(stepTrade(trade, c.c, c.c)){ store.set('trade', trade); renderTrade(); }
+  // a candle that opened after the trade was placed counts with its full high / low, so no wick is missed
+  const ranged = c.t > trade.placed;
+  if(stepTrade(trade, ranged ? c.h : c.c, ranged ? c.l : c.c)){ markEnd(c); store.set('trade', trade); renderTrade(); }
 }
 function replayTrade(){   // catch up on candles that opened while the page was closed
   if(!trade) return;
   let changed = false;
-  for(const c of candles) if(c.t > trade.placed) changed = stepTrade(trade, c.h, c.l) || changed;
+  for(const c of candles) if(c.t > trade.placed && stepTrade(trade, c.h, c.l)){ markEnd(c); changed = true; }
   if(changed) store.set('trade', trade);
   liveTrade(); renderTrade();
 }
@@ -1705,6 +1755,15 @@ $('swing').onchange = () => { prefs.swing = +$('swing').value; savePrefs(); runA
 $('source').value = prefs.source;
 $('source').onchange = () => { prefs.source = $('source').value; savePrefs(); loadChart(); };
 $('offset').value = prefs.offset;
+$('matchPx').onclick = () => {
+  const real = Number(String($('realPx').value).replace(/,/g,'').trim());
+  if(!(real > 0)) return toast('Type the real price first.');
+  if(!candles.length) return toast('Wait for the chart to load.');
+  const raw = candles[candles.length-1].c - (Number(prefs.offset) || 0);
+  prefs.offset = Math.round((real - raw)*(10**DP))/(10**DP);
+  $('offset').value = prefs.offset; $('realPx').value = ''; savePrefs(); loadChart();
+  toast('Chart now matches '+real.toFixed(DP)+' (offset '+(prefs.offset>0?'+':'')+prefs.offset+').');
+};
 $('offset').onchange = () => { prefs.offset = Number($('offset').value) || 0; $('offset').value = prefs.offset; savePrefs(); loadChart(); };
 
 $('navAuto').onclick = () => requestAuto();
@@ -1735,7 +1794,9 @@ SOURCES.td = {label:'Twelve Data', name:'Twelve Data',
   }};
 const srcLabel = s => SYM(s) + ' · ' + SOURCES[s].name + (PID === 'XAUUSD' && s !== 'td' ? ' (gold-token proxy)' : '');
 function pairOrder(all){
-  const ks = [prefs.key && 'td', ...Object.keys(symMap())].filter(Boolean);
+  const px = Object.keys(symMap());
+  const hybrid = prefs.key && px.length && PID === 'XAUUSD' && prefs.source === 'auto';   // live ticks + spot calibration
+  const ks = (hybrid ? [...px, 'td'] : [prefs.key && 'td', ...px]).filter(Boolean);
   return all || prefs.source === 'auto' || !ks.includes(prefs.source) ? ks : [prefs.source];
 }
 function paintSources(){
@@ -1856,7 +1917,7 @@ function renderAcct(){
   $('crBar').style.width = vip ? '100%' : Math.max(0, Math.min(100, c / Math.max(CRED0, c) * 100)) + '%';
   $('crRows').replaceChildren(row('Auto Analyze runs', String(used)), row(vip ? 'Analysis' : 'Free analyses included', vip ? 'Unlimited with VIP' : String(CRED0)),
     row('Status', vip ? 'VIP · unlimited analysis' : c <= 0 ? 'Credits finished' : c+' free analysis left', c <= 0 && !vip ? 'down' : ''));
-  $('upgradeBtn').hidden = vip;
+  $('upgradeBtn').hidden = vip; paintPush();
   const log = a.log || [];
   $('crLog').replaceChildren(...(log.length ? log.map(l => row(new Date(l.t).toLocaleString('en-GB',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}), l.pair+' · '+l.tf+(l.vip ? ' · VIP' : ' · −1'))) : [el('span','muted small','No analyses run yet.')]));
 }
@@ -1906,6 +1967,7 @@ async function onUser(u){
   signupName = '';
   if(pendingAuto){ pendingAuto = false; runAuto(); }
   if(pendingSignals){ pendingSignals = false; openSignals(); }
+  refreshPush();
 }
 (async () => {
   try{
@@ -2065,7 +2127,7 @@ function startWatchers(){
     acctData = snap.data({serverTimestamps:'estimate'});
     checkExpiry();
     if(!$('m-acct').hidden) renderAcct();
-    if(vipKey() !== was){ renderSignals(); renderNotifs(); }
+    if(vipKey() !== was){ renderSignals(); renderNotifs(); paintPush(); }
   }, e => console.warn('User listener', e));
   unsubNotif = Fs.onSnapshot(Fs.query(Fs.collection(fbDb,'notifications'), Fs.orderBy('createdAt','desc'), Fs.limit(50)), snap => {
     const first = notifFirst; notifFirst = false; notifErr = '';
@@ -2130,7 +2192,7 @@ function startSignals(){
         const s = sigDocs.find(x => x.id === ch.doc.id);
         if(!s || (s.ms && Date.now()-s.ms > 6e5)) return;
         if($('m-signals').hidden) $('sigDot').hidden = false;
-        if(isVipActive()) toast('New signal: '+s.pair+' '+s.dir, 5000);
+        if(isVipActive()){ toast('New signal: '+s.pair+' '+s.dir, 5000); systemSignalAlert(s); }
       });
       sigFirst = false; renderSignals();
     }, e => {
@@ -2308,6 +2370,58 @@ function requestAuto(){
   runAuto();
 }
 
+/* ---- Chrome push alerts for new signals (FCM) + open signal on chart ---- */
+const VAPID_KEY = 'PASTE_YOUR_WEB_PUSH_CERTIFICATE_KEY_HERE';   // Firebase Console > Project settings > Cloud Messaging > Web Push certificates
+let fcmMsg = null, wantSignalId = new URLSearchParams(location.search).get('signal') || '';
+const pushOk = () => 'serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window;
+function paintPush(){
+  const b = $('pushBtn'); if(!b) return;
+  b.hidden = !(user && isVipActive() && pushOk() && Notification.permission !== 'denied');
+  b.textContent = Notification.permission === 'granted' ? '🔔 Signal alerts: ON' : '🔔 Enable signal alerts';
+}
+async function enablePush(){
+  if(!pushOk()) return toast('This browser does not support notifications.');
+  if(!isVipActive()) return toast('Signal alerts are for active VIP members.');
+  if(VAPID_KEY.startsWith('PASTE')) return toast('Admin: add the VAPID key in index.html first.');
+  try{
+    const perm = await Notification.requestPermission();
+    if(perm !== 'granted'){ paintPush(); return toast('Notifications were blocked. Allow them in Chrome site settings.'); }
+    const M = await import(FB_BASE+'firebase-messaging.js');
+    const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+    await navigator.serviceWorker.ready;
+    fcmMsg = fcmMsg || M.getMessaging(fb.A.getApp());
+    const tok = await M.getToken(fcmMsg, {vapidKey:VAPID_KEY, serviceWorkerRegistration:reg});
+    if(tok) await fb.Fs.updateDoc(userRef(), {fcmTokens:fb.Fs.arrayUnion(tok)});
+    paintPush(); toast('Signal alerts are ON for this browser.');
+  }catch(e){ console.warn(e); toast('Could not enable alerts: '+(e.code || e.message)); }
+}
+$('pushBtn').onclick = enablePush;
+// already allowed before? refresh the token silently on login
+async function refreshPush(){
+  if(!pushOk() || Notification.permission !== 'granted' || !user || !isVipActive() || VAPID_KEY.startsWith('PASTE')) return;
+  enablePush().catch(() => {});
+}
+// open a signal on the chart (from ?signal=ID or a notification click)
+function openSignalById(id){
+  if(!id) return false;
+  if(!user){ pendingSignals = false; openAuth('Log in to view VIP signals'); return false; }
+  if(!isVipActive()) return false;
+  const s = sigDocs.find(x => x.id === id);
+  if(!s) return false;
+  wantSignalId = ''; history.replaceState(null, '', location.pathname);
+  loadSignal(s); return true;
+}
+setInterval(() => { if(wantSignalId && sigState === 'live' && user && acctData) openSignalById(wantSignalId); }, 700);
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  if(e.data && e.data.type === 'OPEN_SIGNAL'){ wantSignalId = e.data.id; }
+});
+// tab open but in background: show a system notification too
+function systemSignalAlert(s){
+  if(!pushOk() || Notification.permission !== 'granted' || !document.hidden) return;
+  navigator.serviceWorker.getRegistration().then(r => r && r.showNotification('New signal: '+s.pair+' '+s.dir,
+    {body:(s.tf ? s.tf+' · ' : '')+'Tap to view it on the chart', tag:'sig-'+s.id, data:{signalId:s.id}}));
+}
+
 /* ---- top navigation: Chart, Signals and News ---- */
 $('hnav').addEventListener('click', e => {
   const b = e.target.closest('[data-top]'); if(!b) return;
@@ -2404,7 +2518,9 @@ if(trade) fillTrade(trade);
 renderTrade();
 setAuto(prefs.auto && !!user);
 loadChart();
-setInterval(poll, 2500);
+setInterval(poll, 1000);                         // live price: the running candle updates every second
+setInterval(() => { if(!document.hidden && candles.length) draw(); }, 1000);   // keeps the close countdown ticking
+document.addEventListener('visibilitychange', () => { if(!document.hidden) poll(); });
 setInterval(paintFeed, 5000);
 })();
 </script>
