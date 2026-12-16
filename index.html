@@ -64,7 +64,21 @@
   .sessions-strip{display:flex;gap:6px;margin-left:auto;min-width:0}
   .chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap;font-size:12px;color:var(--muted);background:#fff}
   .chip b{color:var(--ink);font-weight:600}
-  .clock{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}
+  .clock{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right;white-space:nowrap;margin-left:auto}
+  /* live-session dropdown (far right of the market bar) */
+  .sess{position:relative;flex:none}
+  .sessbtn{display:flex;align-items:center;gap:5px;min-height:26px;padding:2px 8px;font-size:11px;font-weight:600;background:#fff;max-width:150px}
+  .sessbtn #sessLbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sessbtn .car{font-size:9px;color:var(--muted)}
+  .sessmenu{position:absolute;right:0;top:calc(100% + 6px);min-width:215px;max-width:calc(100vw - 24px);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.14);padding:6px 12px;z-index:80;font-size:12px}
+  .sessmenu .sg+.sg{border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+  .sessmenu .sh{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--ink);margin:4px 0}
+  .sessmenu .sr{display:flex;justify-content:space-between;gap:14px;padding:2px 0;color:var(--muted)}
+  .sessmenu .sr b{font:600 12px var(--mono);color:var(--ink);white-space:nowrap}
+  .sessmenu .none{padding:6px 0;color:var(--muted)}
+  .toolbar .sessbtn{min-height:32px;padding:3px 10px;font-size:12px;max-width:150px;color:var(--ink)}
+  .toolbar>.hbtn{border-color:var(--line);background:#fff}
+  @media (max-width:900px){ .toolbar .sessbtn{min-height:40px;padding:2px 7px;max-width:100px;font-size:11px} }
   .favbar{flex:none;display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none;padding:6px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
   .favbar::-webkit-scrollbar{display:none}
   .favbar button{flex:none;border:1px solid var(--line);border-radius:999px;padding:2px 13px;min-height:28px;font-weight:600;color:var(--muted);background:#fff}
@@ -91,6 +105,9 @@
   #chartMsg small{max-width:520px;line-height:1.5}
   .credit{font-size:11px;color:var(--muted);padding:3px 12px;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--bg)}
   .credit .dot{display:inline-block}
+  .credit{display:flex;align-items:center;gap:4px}
+  .credit #feedText{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .credit .clock{flex:none;margin-left:auto;padding-left:10px;font-size:10px;line-height:1.2}
 
   .checks{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px}
   .checks label{flex-direction:row;align-items:center;gap:8px;min-height:30px;font-size:12.5px;color:var(--text)}
@@ -320,7 +337,7 @@
     .brand{flex:1;font-size:14px}
     .hnav button{padding:6px 11px}
     .sub{gap:10px;padding:5px 12px}
-    .clock,#panelBtn{display:none}
+    #panelBtn{display:none}
     .status{flex:1}
     .px b{font-size:16px} .px span{font-size:10.5px}
     .favbar{padding:5px 12px}
@@ -429,6 +446,38 @@
     .hbtn.acct,.hbtn.bell{width:36px;height:36px}
     .hbtn.login{padding:6px 12px;min-width:0}
   }
+  /* ---- v2 layout: pair dropdown + timeframes on one row, drawing tools in a left sidebar ---- */
+  .cbody{flex:1 1 0;display:flex;min-height:0;min-width:0;background:#fff}
+  .cbody #charts{flex:1 1 0;min-width:0;height:auto}
+  .vtools{flex:none;width:56px;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:6px 4px;border-right:1px solid var(--line);background:#fff;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+  .vtools::-webkit-scrollbar{display:none}
+  .vtools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;min-height:48px;padding:4px 0;color:var(--muted);font-weight:600;font-size:10.5px;line-height:1.1}
+  .vtools button i{font-style:normal;font-size:18px;line-height:1}
+  .vtools button:hover{color:var(--ink)}
+  .vtools button[aria-pressed="true"]{background:var(--tint);color:var(--blue2);border-color:#bfdbfe}
+  .vtools hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+  .pairsel{flex:none;min-height:32px;max-width:150px;padding:3px 8px;border:1px solid #bfdbfe;border-radius:8px;background:var(--tint);color:var(--blue2);font-weight:700;cursor:pointer}
+  #topbar{flex-wrap:nowrap}
+  #topbar .scroller{flex:1 1 0}
+  #toolsBtn{display:none!important}
+  @media (max-width:900px){
+    #topbar{flex-wrap:nowrap;gap:4px}
+    #topbar .scroller{flex:1 1 0}
+    #timeframes button{flex:0 0 auto}
+    .pairsel{min-height:40px;max-width:112px;font-size:14px!important;padding:2px 4px}
+    .vtools{width:46px;padding:4px 2px}
+    .vtools button{min-height:44px;font-size:9.5px}
+    .vtools button i{font-size:17px}
+  }
+  @media (max-width:900px) and (min-height:501px){
+    .cbody{flex:0 0 auto;height:clamp(320px,56vh,720px);height:clamp(320px,58svh,760px)}
+    #chartArea.max .cbody{flex:1 1 0;height:auto}
+  }
+  @media (max-height:500px) and (orientation:landscape){
+    .vtools{width:42px;padding:2px}
+    .vtools button{min-height:34px} .vtools button span{display:none}
+    .pairsel{min-height:34px}
+  }
 </style>
 </head>
 <body class="panel-closed">
@@ -440,40 +489,43 @@
   </nav>
   <div class="hright"><button class="hbtn bell" id="bellBtn" aria-label="Notifications" aria-haspopup="dialog" title="Notifications" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7.5 2 7.5H4S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i class="bdg" id="bellBdg" hidden>0</i></button><button class="hbtn login" id="acctBtn">Log In</button></div>
 </header>
-<div class="sub" id="sub">
-  <button class="hbtn pairb" id="pairBtn" aria-haspopup="dialog" title="Choose pair">XAU/USD ▾</button>
-  <div class="px" id="px"><b id="pxVal">—</b><span id="pxChg"></span></div>
-  <div class="status"><i class="dot" id="mktDot"></i><span id="mktText">Checking market hours…</span><span class="kz" id="kz"></span></div>
-  <div class="sessions-strip" id="strip"></div>
-  <div class="clock"><div id="clockUtc"></div><div id="clockLocal"></div></div>
-  <button class="hbtn" id="panelBtn" aria-expanded="false">Analysis</button>
-  <button class="hbtn" id="fsBtn" aria-label="Toggle fullscreen chart" title="Fullscreen chart">⛶</button>
+<div class="sub" id="sub" hidden>
+  <button class="hbtn pairb" id="pairBtn" hidden aria-haspopup="dialog" title="Choose pair">XAU/USD ▾</button>
+  <div class="px" id="px" hidden><b id="pxVal">—</b><span id="pxChg"></span></div>
+  <div class="status" hidden><i class="dot" id="mktDot"></i><span id="mktText">Checking market hours…</span><span class="kz" id="kz"></span></div>
 </div>
-<div class="favbar" id="favbar" aria-label="Watchlist"></div>
 
 <main>
   <section id="chartArea" aria-label="Price chart">
-    <div class="toolbar">
+    <div class="toolbar" id="topbar">
+      <select id="pairSel" class="pairsel" aria-label="Select coin pair" title="Select pair"></select>
       <div class="scroller" id="timeframes" role="group" aria-label="Timeframe"></div>
       <button id="autoBtn" class="auto" aria-pressed="false">⚡ Auto Analyze: OFF</button>
-      <button id="pngBtn" title="Download chart photo (PNG)">📷<span class="pl"> Download Photo</span></button>
-      <button id="toolsBtn" aria-pressed="false" aria-label="Drawing tools" title="Drawing tools">✎</button>
+      <button id="pngBtn" hidden title="Download chart photo (PNG)">📷<span class="pl"> Download Photo</span></button>
+      <button class="hbtn" id="panelBtn" aria-expanded="false">Analysis</button>
+      <button class="hbtn" id="fsBtn" aria-label="Toggle fullscreen chart" title="Fullscreen chart">⛶</button>
+      <div class="sess" id="sess">
+      <button class="hbtn sessbtn" id="sessBtn" aria-haspopup="true" aria-expanded="false" title="Live session"><i class="dot" id="sessDot"></i><span id="sessLbl">Session</span><span class="car">▾</span></button>
+      <div class="sessmenu" id="sessMenu" role="menu" hidden></div>
+      </div>
       <button id="exitMax" hidden aria-label="Exit fullscreen">✕</button>
     </div>
-    <div class="toolbar tools">
-      <div class="scroller" role="group" aria-label="Drawing tools">
-        <button data-tool="hline" aria-pressed="false">─ Level</button>
-        <button data-tool="trend" aria-pressed="false">╱ Trend</button>
-        <button data-tool="rect" aria-pressed="false">▭ Zone</button>
-        <button data-tool="fib" aria-pressed="false">Fib</button>
-        <button id="undoBtn">↶ Undo</button>
-        <button id="clearBtn">Clear</button>
-        <button id="emaBtn" aria-pressed="false">EMA 20/50</button>
-        <button id="liveBtn">⇥ Latest</button>
+    <div class="cbody">
+      <div class="vtools" role="group" aria-label="Drawing tools">
+        <button data-tool="hline" aria-pressed="false" title="Horizontal level"><i>─</i><span>Level</span></button>
+        <button data-tool="trend" aria-pressed="false" title="Trend line"><i>╱</i><span>Trend</span></button>
+        <button data-tool="rect" aria-pressed="false" title="Zone"><i>▭</i><span>Zone</span></button>
+        <button data-tool="fib" aria-pressed="false" title="Fibonacci"><i>≣</i><span>Fib</span></button>
+        <hr>
+        <button id="undoBtn" title="Undo last drawing"><i>↶</i><span>Undo</span></button>
+        <button id="clearBtn" title="Clear all drawings"><i>🗑</i><span>Clear</span></button>
+        <hr>
+        <button id="emaBtn" aria-pressed="false" title="EMA 20 / 50"><i>∿</i><span>EMA</span></button>
+        <button id="liveBtn" title="Jump to latest candle"><i>⇥</i><span>Latest</span></button>
       </div>
+      <div id="charts"><canvas id="cv" aria-label="Candlestick chart"></canvas><div id="hint" hidden></div><div id="chartMsg"></div></div>
     </div>
-    <div id="charts"><canvas id="cv" aria-label="Gold candlestick chart"></canvas><div id="hint" hidden></div><div id="chartMsg"></div></div>
-    <div class="credit"><i class="dot" id="feedDot"></i> <span id="feedText">Connecting…</span> · price may differ from your broker</div>
+    <div class="credit"><span hidden><i class="dot" id="feedDot"></i> <span id="feedText">Connecting…</span> · price may differ from your broker</span><div class="clock"><div id="clockUtc"></div><div id="clockLocal"></div></div></div>
   </section>
 
   <aside id="panel" aria-label="Analysis panel">
@@ -754,6 +806,11 @@ const store = {
   set(k, v){ try{ localStorage.setItem('gt.'+k, JSON.stringify(v)); return true; }catch{ return false; } }
 };
 let PID = (store.get('prefs',{})||{}).pair || 'XAUUSD', DP = 2;
+/* Crypto coins (all quoted against USD; priced from USDT exchange feeds) */
+const CRYPTO = 'BTC ETH BNB SOL XRP ADA DOGE AVAX LINK DOT LTC TRX BCH ATOM'.split(' ');
+const CRYPTO_DP = {BTC:2, ETH:2, BNB:2, SOL:2, XRP:4, ADA:4, DOGE:5, AVAX:2, LINK:3, DOT:3, LTC:2, TRX:5, BCH:2, ATOM:3};
+const KRCRYPTO = new Set(['BTC','ETH','SOL','XRP','ADA','DOGE','AVAX','LINK','DOT','LTC','TRX','BCH','ATOM']);   // coins Kraken lists
+const isCrypto = id => /USD$/.test(id) && CRYPTO.includes(id.slice(0,-3));
 const DK = () => 'drawings' + (PID === 'XAUUSD' ? '' : '.'+PID);
 function el(tag, cls, text){
   const n = document.createElement(tag);
@@ -1046,7 +1103,7 @@ function countdown(ms){
 
 function renderSessions(){
   const now = new Date();
-  const market = PID === 'BTCUSD' ? 'open' : marketState(now);
+  const market = isCrypto(PID) ? 'open' : marketState(now);
   const states = CENTRES.map(c => ({...c, ...sessionState(c, now)}));
   states.forEach(s => s.live = s.open && market === 'open');
 
@@ -1058,12 +1115,28 @@ function renderSessions(){
     'Open · ' + (active.join(' + ') || 'between sessions');
   $('mktText').title = 'Based on typical trading hours, not a broker status';
 
-  $('strip').replaceChildren(...states.map(s => {
-    const chip = el('div','chip');
-    chip.append(el('i','dot' + (s.live ? ' on' : '')), el('b','',s.name), el('span','', hhmm(s.start)+'–'+hhmm(s.end)));
-    chip.title = 'Sri Lanka time. UTC ' + hhmm(s.start,'UTC') + '–' + hhmm(s.end,'UTC');
-    return chip;
-  }));
+  /* live-session dropdown: only sessions running right now, Sri Lanka + US (New York) time */
+  const usAbbr = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',timeZoneName:'short'})
+    .formatToParts(now).find(p => p.type === 'timeZoneName')?.value || 'ET';
+  const liveS = states.filter(s => s.live);
+  $('sessDot').className = 'dot' + (liveS.length ? ' on' : '');
+  $('sessLbl').textContent = liveS.length ? liveS.map(s => s.name).join(' + ') : 'No session';
+  const menu = [];
+  if(liveS.length){
+    liveS.forEach(s => {
+      const g = el('div','sg');
+      const h = el('div','sh'); h.append(el('i','dot on'), document.createTextNode(s.name + ' session'));
+      const r = (k,v) => { const d = el('div','sr'); d.append(el('span','',k), el('b','',v)); return d; };
+      g.append(h,
+        r('SL time', hhmm(s.start)+' – '+hhmm(s.end)),
+        r('US time ('+usAbbr+')', hhmm(s.start,'America/New_York')+' – '+hhmm(s.end,'America/New_York')),
+        r('Ends in', countdown(s.end - now)));
+      menu.push(g);
+    });
+  } else {
+    menu.push(el('div','none', market === 'open' ? 'No session running right now' : 'Market closed (scheduled)'));
+  }
+  $('sessMenu').replaceChildren(...menu);
 
   $('sessionCards').replaceChildren(...states.map(s => {
     const card = el('div','card');
@@ -1112,6 +1185,14 @@ function tickClock(){
   $('clockUtc').textContent = now.toLocaleTimeString('en-GB',{timeZone:'UTC'}) + ' UTC';
   $('clockLocal').textContent = now.toLocaleTimeString('en-GB',{timeZone:'Asia/Colombo'}) + ' SLT';
 }
+$('sessBtn').onclick = e => {
+  e.stopPropagation();
+  const open = $('sessMenu').hidden;
+  $('sessMenu').hidden = !open;
+  $('sessBtn').setAttribute('aria-expanded', open);
+};
+document.addEventListener('click', e => { if(!$('sess').contains(e.target)){ $('sessMenu').hidden = true; $('sessBtn').setAttribute('aria-expanded', false); } });
+document.addEventListener('keydown', e => { if(e.key === 'Escape'){ $('sessMenu').hidden = true; $('sessBtn').setAttribute('aria-expanded', false); } });
 tickClock(); renderSessions();
 setInterval(tickClock, 1000);
 setInterval(() => { renderSessions(); paintKz(); }, 15000);
@@ -1903,7 +1984,7 @@ function placeTradeNow(at){
 }
 const FINAL = new Set(['sl','tp','tp2','tp1sl']);
 /* Pip size per pair (XAUUSD: 1 pip = $0.10, same as the Risk tab default) */
-const pipOf = id => id === 'XAUUSD' ? 0.1 : id === 'XAGUSD' ? 0.01 : id === 'BTCUSD' ? 1 : id.includes('JPY') ? 0.01 : 0.0001;
+const pipOf = id => id === 'XAUUSD' ? 0.1 : id === 'XAGUSD' ? 0.01 : id === 'BTCUSD' ? 1 : isCrypto(id) ? Math.pow(10, -(CRYPTO_DP[id.slice(0,-3)] - 1)) : id.includes('JPY') ? 0.01 : 0.0001;
 /* Running pips from ENTRY. null until the entry price has been touched.
    Live trade = distance from entry to the current price; closed trade = frozen at the SL / TP that ended it. */
 function tradePips(t){
@@ -2018,23 +2099,21 @@ $('matchPx').onclick = () => {
 $('offset').onchange = () => { prefs.offset = Number($('offset').value) || 0; $('offset').value = prefs.offset; savePrefs(); loadChart(); };
 
 $('navAuto').onclick = () => requestAuto();
-$('toolsBtn').onclick = () => {
-  const on = document.body.classList.toggle('tools-open');
-  $('toolsBtn').setAttribute('aria-pressed', on);
-};
 
 
 /* ================= MD AUTO ANALYZER: pairs, account, killzones, export ================= */
 const mk = (g, s) => s.split(' ').map(x => [x, x.slice(0,3)+'/'+x.slice(3), g]);
-const PAIRS = [...mk('Metals & Crypto','XAUUSD XAGUSD BTCUSD'),
-  ...mk('Majors','EURUSD GBPUSD USDJPY USDCHF AUDUSD USDCAD NZDUSD'),
-  ...mk('Crosses','EURJPY GBPJPY EURGBP AUDJPY CADJPY CHFJPY EURAUD GBPAUD EURCAD GBPCAD AUDNZD')];
+const mkc = list => list.map(c => [c+'USD', c+'/USD', 'Crypto']);
+const PAIRS = [...mk('Metals','XAUUSD XAGUSD'),
+  ...mkc(CRYPTO),
+  ...mk('Forex Majors','EURUSD GBPUSD USDJPY USDCHF AUDUSD USDCAD NZDUSD'),
+  ...mk('Forex Crosses','EURJPY GBPJPY EURGBP AUDJPY CADJPY CHFJPY EURAUD GBPAUD EURCAD GBPCAD AUDNZD')];
 const GOLD = {xau:'XAUUSDT', bybit:'XAUTUSDT', okx:'XAUT-USDT', paxg:'PAXGUSDT', kraken:'PAXGUSD'};
-const BTC = {xau:'BTCUSDT', bybit:'BTCUSDT', okx:'BTC-USDT', paxg:'BTCUSDT', kraken:'XBTUSD'};
+const cryptoMap = c => { const m = {xau:c+'USDT', bybit:c+'USDT', okx:c+'-USDT', paxg:c+'USDT'}; if(KRCRYPTO.has(c)) m.kraken = (c === 'BTC' ? 'XBT' : c)+'USD'; return m; };
 const KRFX = new Set(['EURUSD','GBPUSD','USDJPY','USDCHF','AUDUSD','USDCAD']);   // Kraken lists these FX pairs
 let PAIR = PAIRS[0], tdLast = 0;
-const dpOf = id => id.includes('JPY') ? 3 : id === 'XAGUSD' ? 3 : id === 'XAUUSD' || id === 'BTCUSD' ? 2 : 5;
-const symMap = (id = PID) => id === 'XAUUSD' ? GOLD : id === 'BTCUSD' ? BTC : KRFX.has(id) ? {kraken:id} : {};
+const dpOf = id => isCrypto(id) ? CRYPTO_DP[id.slice(0,-3)] : id.includes('JPY') ? 3 : id === 'XAGUSD' ? 3 : id === 'XAUUSD' || id === 'BTCUSD' ? 2 : 5;
+const symMap = (id = PID) => id === 'XAUUSD' ? GOLD : isCrypto(id) ? cryptoMap(id.slice(0,-3)) : KRFX.has(id) ? {kraken:id} : {};
 const SYM = s => s === 'td' ? PAIR[1] : symMap()[s];
 const TDI = {'1m':'1min','5m':'5min','15m':'15min','1h':'1h','4h':'4h','1d':'1day','1w':'1week'};
 SOURCES.td = {label:'Twelve Data', name:'Twelve Data', hist:true,
@@ -2066,11 +2145,12 @@ function setPair(id, init){
   }
   PID = p[0]; PAIR = p; DP = dpOf(PID); prefs.pair = PID;
   drawings = store.get(DK(), []); if(!Array.isArray(drawings)) drawings = [];
-  $('offset').value = prefs.offset; $('pairBtn').textContent = p[1]+' ▾';
+  $('offset').value = prefs.offset; $('pairBtn').textContent = p[1]+' ▾'; $('pairSel').value = p[0];
   paintSources(); savePrefs(); renderFavs();
   if(!init){ noteForm.elements.symbol.value = PID; saveDraft(); closeM('m-pairs'); loadChart(); renderSessions(); }
 }
 function renderFavs(){
+  if(!$('favbar')) return;   // watchlist row removed from the layout
   const more = el('button','','＋ Pairs'); more.onclick = () => openM('m-pairs');
   $('favbar').replaceChildren(...prefs.favs.map(id => PAIRS.find(p => p[0] === id)).filter(Boolean).map(p => {
     const b = el('button','',p[1]); b.setAttribute('aria-pressed', p[0] === PID); b.onclick = () => setPair(p[0]); return b;
@@ -2078,7 +2158,7 @@ function renderFavs(){
 }
 function renderPairs(){
   const q = $('pairQ').value.trim().toLowerCase().replace('/',''), box = $('pairList'), out = [];
-  for(const grp of ['Metals & Crypto','Majors','Crosses']){
+  for(const grp of ['Metals','Crypto','Forex Majors','Forex Crosses']){
     const list = PAIRS.filter(p => p[2] === grp && (p[0].toLowerCase().includes(q) || (q === 'gold' && p[0] === 'XAUUSD')));
     if(!list.length) continue;
     const g = el('div','plist');
@@ -2095,6 +2175,17 @@ function renderPairs(){
   box.replaceChildren(...(out.length ? out : [el('p','muted','No pair matches.')]));
 }
 $('pairQ').oninput = renderPairs;
+/* Dropdown in the chart's top row: grouped by Metals / Crypto / Forex */
+function renderPairSel(){
+  const sel = $('pairSel');
+  sel.replaceChildren(...['Metals','Crypto','Forex Majors','Forex Crosses'].map(g => {
+    const og = document.createElement('optgroup'); og.label = g;
+    PAIRS.filter(p => p[2] === g).forEach(p => og.append(new Option(p[1], p[0])));
+    return og;
+  }));
+  sel.value = PID;
+}
+$('pairSel').onchange = () => setPair($('pairSel').value);
 $('pairBtn').onclick = () => openM('m-pairs');
 
 /* ---- modals and toast ---- */
@@ -3180,7 +3271,7 @@ $('tdKey').value = prefs.key;
 $('tdKey').onchange = () => { prefs.key = $('tdKey').value.trim(); savePrefs(); paintSources(); loadChart(); };
 $('autoPng').checked = prefs.autoPng; $('autoPng').onchange = () => { prefs.autoPng = $('autoPng').checked; savePrefs(); };
 $('guard').checked = prefs.guard; $('guard').onchange = () => { prefs.guard = $('guard').checked; savePrefs(); };
-renderChk(); paintAcct(); paintKz(); setPair(prefs.pair, true);
+renderChk(); paintAcct(); paintKz(); renderPairSel(); setPair(prefs.pair, true);
 
 /* ================= Start ================= */
 paintToolbar();
