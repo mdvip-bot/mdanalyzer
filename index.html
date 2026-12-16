@@ -641,8 +641,12 @@
     <div id="crRows"></div>
   </div>
   <div class="crcard">
+    <div class="muted small">Account balance</div><div class="pnlbal" id="balNow">—</div><div id="balRows"></div>
+  </div>
+  <div class="crcard">
     <div class="crtop"><div class="muted small">Daily check-in</div><span class="stp" id="ciSt">Pending</span></div>
     <div id="ciRows"></div>
+    <div class="btns"><button class="btn" id="ciEdit" type="button" hidden>✎ Edit (one time only)</button></div>
   </div>
   <section class="pnl" aria-labelledby="pnlTitle">
     <div class="pnlhead"><span id="pnlTitle">P&amp;L summary</span><span id="pnlDay"></span></div>
@@ -676,7 +680,19 @@
     <label>How much was it yesterday? ($)<input name="amount" inputmode="decimal" autocomplete="off" placeholder="e.g. 125.50"></label>
     <p class="muted small">Enter the amount without a + or − sign. No trades yesterday? Pick either option and enter 0.</p>
     <p class="small" id="ciErr" role="alert"></p>
-    <button class="btn primary" id="ciGo">Submit check-in</button>
+    <button class="btn primary" id="ciGo" >Submit check-in</button>
+    <button class="btn" id="ciCancel" type="button" hidden>Cancel</button>
+  </form>
+</div></div>
+<div class="checkin" id="m-bal" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="balTitle">
+  <div class="mhead"><b id="balTitle">Your account balance</b></div>
+  <form id="balForm" novalidate>
+    <p class="muted small" id="balIntro"></p>
+    <label>Balance ($)<input name="balance" inputmode="decimal" autocomplete="off" placeholder="e.g. 1000.00"></label>
+    <p class="muted small">You can enter this only once. It cannot be edited later.</p>
+    <p class="small down" id="balErr" role="alert"></p>
+    <button class="btn primary" id="balGo">Save balance</button>
+    <button class="btn" id="balOut" type="button">Sign out</button>
   </form>
 </div></div>
 <div class="modal" id="m-news" hidden><div class="mbox" role="dialog" aria-label="News">
@@ -2083,7 +2099,7 @@ async function loadAcct(){
     if(snap.exists()) acctData = snap.data();
     else{ acctData = {uid:user.uid, name:user.name, email:user.email, credits:CRED0, used:0, log:[], isVip:false, vipStatus:'none'}; await fb.Fs.setDoc(userRef(), acctData); }
   }catch(e){
-    acctData = {name:user.name, email:user.email, credits:0, used:0, log:[]};
+    acctData = {name:user.name, email:user.email, credits:0, used:0, log:[], noLoad:true};
     toast('Could not load your credits: '+(e.code || e.message)+'. Check the Firestore rules.');
   }
 }
@@ -2333,13 +2349,18 @@ const checkedInToday = () => !!(acctData && acctData.lastCheckin && acctData.las
 function renderCheckin(){
   const c = acctData && acctData.lastCheckin, done = checkedInToday();
   renderPnl();
+  const has = hasBal(acctData);
+  $('balNow').textContent = has ? money(acctData.balance) : '—';
+  $('balRows').replaceChildren(...(has ? [row('Starting balance', money(acctData.startBalance)),
+    row('Change', signedMoney(r2m(acctData.balance - acctData.startBalance)), acctData.balance < acctData.startBalance ? 'down' : 'up')] : []));
+  $('ciEdit').hidden = !(done && !c.edited);
   $('ciSt').textContent = done ? 'Done today' : 'Pending';
   $('ciSt').className = 'stp ' + (done ? 'active' : 'low');
   if(!c){ $('ciRows').replaceChildren(el('span','muted small','No check-in yet.')); return; }
   $('ciRows').replaceChildren(
     row('Last 7 days', signedMoney(periodNet(7)), periodNet(7) < 0 ? 'down' : 'up'),
     row('P&L for ' + c.pnlDate, c.result + ' · ' + money(c.amount), c.result === 'Profit' ? 'up' : 'down'),
-    row('Checked in', c.date));
+    row('Checked in', c.date + (c.edited ? ' · edited' : '')));
 }
 
 /* ---- P&L summary card + PNG export ---- */
@@ -2421,27 +2442,70 @@ $('pnlDl').onclick = async () => {
   }catch(e){ console.warn('P&L image', e); toast('Could not create the image.'); }
 };
 
-/* Single place that decides whether the mandatory pop-up is on screen */
+/* Single place that decides which pop-up is on screen: balance (once, right after login), then the daily check-in / edit */
+let ciEditing = false;
+const hasBal = d => !!d && Number.isFinite(d.startBalance);
+const r2m = v => Math.round(v * 100) / 100;
+const ciSigned = x => x.result === 'Loss' ? -Number(x.amount || 0) : Number(x.amount || 0);
 function syncCheckin(){
-  const box = $('m-checkin');
-  const need = !!(user && acctData && !$('m-acct').hidden && !checkedInToday());
-  if(user && ciUid !== user.uid){ ciUid = user.uid; $('ciForm').reset(); ciError(''); }   // never show one user's typing to another
+  const box = $('m-checkin'), bal = $('m-bal');
+  if(user && ciUid !== user.uid){ ciUid = user.uid; ciEditing = false; $('ciForm').reset(); $('balForm').reset(); ciError(''); $('balErr').textContent = ''; }
+  if(!user || !checkedInToday()) ciEditing = false;
+  const needBal = !!(user && acctData && !acctData.noLoad && !hasBal(acctData));
+  const need = !needBal && !!(user && acctData && !$('m-acct').hidden && (ciEditing || !checkedInToday()));
+  if(needBal) $('balIntro').textContent = checkedInToday()
+    ? 'Enter your current account balance. Future daily profit / loss will be added to it.'
+    : "Enter your balance as it was BEFORE yesterday's profit or loss. Your daily check-ins will be added to it.";
   if(need){
+    const day = ciEditing ? acctData.lastCheckin.pnlDate : dayKey(Date.now() - 864e5);
+    $('ciTitle').textContent = ciEditing ? 'Edit check-in' : 'Daily account check-in';
+    $('ciIntro').textContent = ciEditing ? 'You can edit this entry only once.' : 'Required once a day before you can use your Account.';
     $('ciDate').textContent = dayKey();
-    $('ciYday').textContent = 'Did you make a profit or a loss yesterday (' + dayKey(Date.now() - 864e5) + ')?';
+    $('ciYday').textContent = 'Did you make a profit or a loss on ' + day + '?';
+    $('ciGo').textContent = ciEditing ? 'Save edit' : 'Submit check-in';
+    $('ciCancel').hidden = !ciEditing;
   }
-  if(need === !box.hidden) return;
-  box.hidden = !need;
-  if(need){   // make everything behind the pop-up unclickable and unfocusable
-    ciLocked = [...document.body.children].filter(n => n !== box && !n.inert);
+  const next = needBal ? bal : need ? box : null, cur = !bal.hidden ? bal : !box.hidden ? box : null;
+  if(next === cur) return;
+  ciLocked.forEach(n => n.inert = false); ciLocked = [];
+  bal.hidden = next !== bal; box.hidden = next !== box;
+  if(cur === box){ $('ciForm').reset(); ciError(''); }
+  if(next){
+    ciLocked = [...document.body.children].filter(n => n !== next && !n.inert);
     ciLocked.forEach(n => n.inert = true);
-    $('ciForm').querySelector('[name=result]').focus();
-  }else{
-    ciLocked.forEach(n => n.inert = false); ciLocked = [];
-    $('ciForm').reset(); ciError('');
-    if(user && !$('m-acct').hidden) renderAcct();
-  }
+    next.inert = false;
+    next.querySelector('input').focus();
+  }else if(user && !$('m-acct').hidden) renderAcct();
 }
+$('ciEdit').onclick = () => {
+  const c = acctData && acctData.lastCheckin;
+  if(!c || c.edited || !checkedInToday()) return;
+  ciEditing = true; syncCheckin();
+  $('ciForm').elements.result.value = c.result; $('ciForm').elements.amount.value = c.amount;
+};
+$('ciCancel').onclick = () => { ciEditing = false; syncCheckin(); };
+$('balOut').onclick = () => $('signOut').click();
+$('balForm').onsubmit = async e => {
+  e.preventDefault();
+  if(ciBusy || !user || !fb) return;
+  const v = ciMoney(e.target.elements.balance.value), err = t => $('balErr').textContent = t;
+  if(!(v > 0)) return err('Enter a balance above 0 (up to 2 decimals, no sign).');
+  if(!confirm('Save ' + money(v) + ' as your account balance? You cannot change it later.')) return;
+  err(''); ciBusy = true; $('balGo').disabled = true;
+  const uid = user.uid, ref = userRef();
+  try{
+    const saved = await fb.Fs.runTransaction(fbDb, async tx => {
+      const d = (await tx.get(ref)).data() || {};
+      if(hasBal(d)) return {startBalance:d.startBalance, balance:d.balance, balanceSetAt:d.balanceSetAt};
+      const upd = {startBalance:v, balance:v, balanceSetAt:Date.now()};
+      tx.update(ref, upd);
+      return upd;
+    });
+    if(!user || user.uid !== uid) return;
+    Object.assign(acctData, saved); syncCheckin(); toast('Balance saved.');
+  }catch(x){ err('Could not save (' + (x.code || x.message) + '). Try again.'); }
+  finally{ ciBusy = false; $('balGo').disabled = false; }
+};
 
 function ciError(text, field){
   $('ciErr').textContent = text;
@@ -2463,6 +2527,9 @@ $('ciForm').onsubmit = async e => {
   const result = f.result.value, amount = ciMoney(f.amount.value);
   if(result !== 'Profit' && result !== 'Loss'){ ciError('Choose whether yesterday was Profit or Loss.'); $('ciForm').querySelector('[name=result]').focus(); return; }
   if(Number.isNaN(amount)) return ciError("Enter yesterday's amount as a number without a sign (up to 2 decimals).", f.amount);
+  const editing = ciEditing, old0 = acctData.lastCheckin;
+  if(editing && old0.result === result && Number(old0.amount) === amount) return ciError('Nothing changed.');
+  if(editing && !confirm('This is your only edit for this entry. Save it?')) return;
   ciError('');
   ciBusy = true; $('ciGo').disabled = true; $('ciGo').textContent = 'Saving…';
   const uid = user.uid, ref = userRef(), now = Date.now();
@@ -2472,25 +2539,36 @@ $('ciForm').onsubmit = async e => {
     // A transaction only succeeds once the server has the data, and never overwrites a check-in made today on another device
     const save = fb.Fs.runTransaction(fbDb, async tx => {
       const d = (await tx.get(ref)).data() || {};
-      if(d.lastCheckin && d.lastCheckin.date === entry.date) return {lastCheckin:d.lastCheckin, checkins:d.checkins || []};
-      const upd = {lastCheckin:entry, checkins:[entry, ...(d.checkins || [])].slice(0, CI_KEEP)};
+      const old = d.lastCheckin, today = old && old.date === entry.date;
+      let upd;
+      if(editing){
+        if(!today || old.edited) throw new Error('this entry can no longer be edited');
+        const changed = {...old, result, amount, edited:true, editedAt:now, original:{result:old.result, amount:old.amount}};
+        upd = {lastCheckin:changed, checkins:(d.checkins || [old]).map(x => x.date === old.date ? changed : x)};
+        if(old.counted && hasBal(d)) upd.balance = r2m(d.balance - ciSigned(old) + ciSigned(changed));
+      }else{
+        if(today) return {lastCheckin:old, checkins:d.checkins || []};
+        const added = hasBal(d) ? {...entry, counted:true} : entry;
+        upd = {lastCheckin:added, checkins:[added, ...(d.checkins || [])].slice(0, CI_KEEP)};
+        if(hasBal(d)) upd.balance = r2m(d.balance + ciSigned(added));
+      }
       tx.update(ref, upd);
       return upd;
     });
     const saved = await Promise.race([save, new Promise((_, no) => timer = setTimeout(() => no(new Error('timed out')), 15000))]);
     if(!user || user.uid !== uid) return;
     Object.assign(acctData, saved);
-    syncCheckin(); renderAcct();
-    toast('Check-in saved.');
+    ciEditing = false; syncCheckin(); renderAcct();
+    toast(editing ? 'Check-in updated.' : 'Check-in saved.');
   }catch(err){
     console.warn('Check-in', err);
     ciError('Could not save (' + (err.code || err.message) + '). Check your connection and try again.');
   }finally{
-    clearTimeout(timer); ciBusy = false; $('ciGo').disabled = false; $('ciGo').textContent = 'Submit check-in';
+    clearTimeout(timer); ciBusy = false; $('ciGo').disabled = false; $('ciGo').textContent = ciEditing ? 'Save edit' : 'Submit check-in';
   }
 };
 // Escape must not close the pop-up, or the Account window underneath it
-addEventListener('keydown', e => { if(e.key === 'Escape' && !$('m-checkin').hidden){ e.preventDefault(); e.stopPropagation(); } }, true);
+addEventListener('keydown', e => { if(e.key === 'Escape' && (!$('m-checkin').hidden || !$('m-bal').hidden)){ e.preventDefault(); e.stopPropagation(); } }, true);
 setInterval(syncCheckin, 30000);   // the day can roll over while Account is open
 
 /* ---- live listeners ---- */
