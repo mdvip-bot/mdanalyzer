@@ -194,6 +194,15 @@
   .anote{margin-top:14px;text-align:center;font-size:11px}
 
   /* ---- account + credits ---- */
+  #acctMenu{position:fixed;z-index:110;min-width:170px;padding:6px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0f172a33}
+  #acctMenu[hidden]{display:none}
+  #acctMenu button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:9px;color:var(--ink);font-weight:600;cursor:pointer}
+  #acctMenu button:hover,#acctMenu button:focus-visible{background:var(--tint)}
+  .sethead{display:flex;align-items:center;gap:8px}
+  .setrow{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:46px;font-weight:600}
+  .sndl{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  #sndCard select{width:auto;max-width:100%;min-height:36px}
+  .sndrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .prof{display:flex;align-items:center;gap:12px;margin-bottom:14px}
   .avatar{width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font:700 20px var(--sans);flex:none}
   .prof b{display:block;font-size:16px;color:var(--ink)}
@@ -632,6 +641,28 @@
   </form>
   <p id="authMsg" class="down small" role="alert"></p>
   <p class="muted small anote">Secure sign-in by Firebase Authentication. Your analysis credits are stored in your account. Google and Facebook sign-in must be enabled in your Firebase console.</p></div></div>
+<div id="acctMenu" role="menu" hidden>
+  <button type="button" role="menuitem" id="menuAcct">Account</button>
+  <button type="button" role="menuitem" id="menuSet">Settings</button>
+</div>
+<div class="modal" id="m-set" hidden><div class="mbox" role="dialog" aria-label="Settings">
+  <div class="mhead"><div class="sethead"><button class="btn" type="button" id="setBack" aria-label="Back to Settings" hidden>←</button><b id="setTitle">Settings</b></div><button class="btn" data-close aria-label="Close">✕</button></div>
+  <div id="setList"><button class="btn setrow" type="button" id="openSnd"><span>🔔 Sounds</span><span aria-hidden="true">›</span></button></div>
+  <div id="sndCard" hidden>
+    <label class="sndl" for="sigOn">Signal sound</label>
+    <select id="sigOn"><option value="1">ON</option><option value="0">OFF</option></select>
+    <label class="sndl" for="sigType">Signal sound type</label>
+    <div class="sndrow"><select id="sigType"><option value="soft" selected>Soft beep</option><option value="double">Double beep</option><option value="chime">Chime</option><option value="alarm">Alarm</option></select><button class="btn" type="button" data-test="sig">Test sound</button></div>
+    <label class="sndl" for="tpOn">TP hit sound</label>
+    <select id="tpOn"><option value="1">ON</option><option value="0">OFF</option></select>
+    <label class="sndl" for="tpType">TP hit sound type</label>
+    <div class="sndrow"><select id="tpType"><option value="soft">Soft beep</option><option value="double">Double beep</option><option value="chime" selected>Chime</option><option value="alarm">Alarm</option></select><button class="btn" type="button" data-test="tp">Test sound</button></div>
+    <label class="sndl" for="sndRep">Repeat sound</label>
+    <select id="sndRep"><option value="1">OFF (once)</option><option value="3">3 times</option><option value="0">Until I tap (max 1 min)</option></select>
+    <p class="muted small">Plays on new BUY / SELL signals and TP hits while this site is open. Saved on this device.</p>
+    <div class="btns"><button class="btn primary" type="button" id="sndSave">Save</button></div>
+  </div>
+</div></div>
 <div class="modal" id="m-acct" hidden><div class="mbox" role="dialog" aria-label="Account">
   <div class="mhead"><b>Account</b><button class="btn" data-close aria-label="Close">✕</button></div>
   <div class="prof"><div class="avatar" id="acAv">?</div><div><b id="acName"></b><span class="muted small" id="acMail"></span></div></div>
@@ -1896,7 +1927,13 @@ function liveTrade(){
   const c = candles[candles.length-1];
   // a candle that opened after the trade was placed counts with its full high / low, so no wick is missed
   const ranged = c.t > trade.placed;
-  if(stepTrade(trade, ranged ? c.h : c.c, ranged ? c.l : c.c)){ markEnd(c); store.set('trade', trade); renderTrade(); }
+  if(stepTrade(trade, ranged ? c.h : c.c, ranged ? c.l : c.c)){
+    markEnd(c); store.set('trade', trade); renderTrade();
+    if(['tp','tp1','tp2'].includes(trade.status)){   // live TP hit on the chart
+      toast(STATUS[trade.status], 6000);
+      tpSound(loadedSigId || 'chart'+trade.placed, trade.status === 'tp2' ? 'tp2' : 'tp1');
+    }
+  }
 }
 function replayTrade(){   // catch up on candles that opened while the page was closed
   if(!trade) return;
@@ -2154,7 +2191,30 @@ function openAuth(reason){
   if(!fb && fbErr) $('authMsg').textContent = fbErr;
   setTimeout(() => { if(!overlayAuth.matches) $('authForm').elements.email.focus(); }, 50);
 }
-$('acctBtn').onclick = () => { if(user) openAcct(); else { pendingAuto = false; pendingSignals = false; openAuth(); } };
+$('acctBtn').onclick = () => { if(user) toggleAcctMenu(); else { pendingAuto = false; pendingSignals = false; openAuth(); } };
+
+/* ---- account icon drop-down: Account / Settings > Sounds ---- */
+function toggleAcctMenu(show){
+  const m = $('acctMenu'), b = $('acctBtn');
+  const open = show === undefined ? m.hidden : show;
+  if(open){
+    const r = b.getBoundingClientRect();
+    m.style.top = (r.bottom + 6) + 'px';
+    m.style.right = Math.max(8, document.documentElement.clientWidth - r.right) + 'px';
+  }
+  m.hidden = !open; b.setAttribute('aria-expanded', String(open));
+}
+function showSettings(sounds){
+  $('setList').hidden = sounds; $('sndCard').hidden = !sounds; $('setBack').hidden = !sounds;
+  $('setTitle').textContent = sounds ? 'Sounds' : 'Settings';
+}
+$('menuAcct').onclick = () => { toggleAcctMenu(false); openAcct(); };
+$('menuSet').onclick = () => { toggleAcctMenu(false); showSettings(false); openM('m-set'); };
+$('openSnd').onclick = () => { Object.keys(SND_DEF).forEach(k => $(k).value = snd[k]); showSettings(true); };
+$('setBack').onclick = () => showSettings(false);
+addEventListener('pointerdown', e => { if(!$('acctMenu').contains(e.target) && !$('acctBtn').contains(e.target)) toggleAcctMenu(false); });
+addEventListener('keydown', e => { if(e.key === 'Escape') toggleAcctMenu(false); });
+addEventListener('resize', () => toggleAcctMenu(false));
 function fbMessage(e){
   const m = {
     'auth/invalid-credential':'Email or password is wrong.', 'auth/wrong-password':'Email or password is wrong.', 'auth/user-not-found':'Email or password is wrong.',
@@ -2603,6 +2663,65 @@ function stopWatchers(){
   notifDocs = []; notifFirst = true; notifErr = '';
 }
 
+/* ---- alert sounds: new signal and TP hit (made with Web Audio, no sound files) ---- */
+const SND_DEF = {sigOn:'1', sigType:'soft', tpOn:'1', tpType:'chime', sndRep:'1'};   // ON until the user changes it
+let snd = Object.assign({}, SND_DEF, store.get('snd', {}));
+/* [frequency Hz, start s, length s] */
+const TONES = {
+  soft:[[660,0,.35]],
+  double:[[880,0,.14],[880,.22,.14]],
+  chime:[[784,0,.25],[988,.16,.25],[1319,.32,.5]],
+  alarm:[[960,0,.18],[720,.2,.18],[960,.4,.18],[720,.6,.18]]
+};
+let actx = null, sndT = null;
+const sndPlayed = new Set();
+function audio(){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return null;
+  actx = actx || new AC();
+  if(actx.state !== 'running') actx.resume().catch(() => {});
+  return actx;
+}
+/* browsers block audio until the visitor has tapped or pressed a key once */
+['pointerdown','touchend','keydown'].forEach(ev => addEventListener(ev, audio, {capture:true, passive:true}));
+function tone(type){
+  const c = audio(); if(!c || c.state !== 'running') return;
+  (TONES[type] || TONES.soft).forEach(([f, at, len]) => {
+    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+    o.frequency.value = f;
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(.3, t + .02);
+    g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + len);
+  });
+}
+function stopSound(){ clearInterval(sndT); sndT = null; }
+addEventListener('pointerdown', stopSound, true);
+addEventListener('keydown', stopSound, true);
+function alertSound(kind){   // kind: 'sig' or 'tp'
+  if(snd[kind+'On'] !== '1') return;
+  stopSound();
+  const type = snd[kind+'Type'], times = +snd.sndRep;
+  let n = 1; tone(type);
+  if(times === 1) return;
+  sndT = setInterval(() => { if(times ? n >= times : n >= 30) return stopSound(); n++; tone(type); }, 2000);
+}
+/* one sound per TP level, even if both the signal feed and the chart report it */
+function tpSound(key, level){
+  const k = key + ':' + level;
+  if(sndPlayed.has(k)) return;
+  sndPlayed.add(k); alertSound('tp');
+}
+const sndFields = Object.keys(SND_DEF);
+sndFields.forEach(k => $(k).value = snd[k]);
+document.querySelectorAll('#sndCard [data-test]').forEach(b => b.onclick = () => {
+  audio(); setTimeout(() => tone($(b.dataset.test+'Type').value), 60);
+});
+$('sndSave').onclick = () => {
+  sndFields.forEach(k => snd[k] = $(k).value);
+  toast(store.set('snd', snd) ? 'Sound settings saved.' : 'Saved for this visit only. This browser blocks storage.');
+};
+
 /* ---- Signals ---- */
 const ST_LBL = {active:'Active', tp1:'TP1 Hit', tp2:'TP2 Hit', sl:'SL Hit', closed:'Closed'};
 const ST_CLS = {active:'active', tp1:'tp', tp2:'tp', sl:'sl', closed:'closed'};
@@ -2649,9 +2768,15 @@ function startSignals(){
         const s = sigDocs.find(x => x.id === ch.doc.id);
         if(!s || (s.ms && Date.now()-s.ms > 6e5)) return;
         if($('m-signals').hidden) $('sigDot').hidden = false;
-        if(isVipActive()){ toast('New signal: '+s.pair+' '+s.dir, 5000); systemSignalAlert(s); }
+        if(isVipActive()){ toast('New signal: '+s.pair+' '+s.dir, 5000); systemSignalAlert(s); alertSound('sig'); }
       });
       if(!sigFirst) onSigEdits(snap, prevSigs); else reconcileLoadedSignal();
+      if(!sigFirst && isVipActive()) snap.docChanges().forEach(ch => {   // admin marked a signal TP1 / TP2
+        if(ch.type !== 'modified' || ch.doc.metadata.hasPendingWrites) return;
+        const s = sigDocs.find(x => x.id === ch.doc.id), o = prevSigs.get(ch.doc.id);
+        if(!s || !o || s.st === o.st || !(s.st === 'tp1' || s.st === 'tp2')) return;
+        toast(ST_LBL[s.st]+': '+s.pair+' '+s.dir, 6000); tpSound(s.id, s.st);
+      });
       sigFirst = false; renderSignals(); sigFlash.clear();
     }, e => {
       sigState = 'error';
