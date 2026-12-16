@@ -157,7 +157,7 @@
   .prow .sel{flex:1;min-width:0;text-align:left;padding:4px 10px;font-weight:600;white-space:nowrap}
   .prow .sel[aria-pressed="true"]{color:var(--blue2);background:var(--tint)}
   .prow .star{width:38px;color:#94a3b8} .prow .star.on{color:var(--blue)}
-  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:120;background:var(--ink);color:#fff;border-radius:999px;padding:9px 18px;max-width:90vw;box-shadow:0 10px 30px #0f172a40}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:140;background:var(--ink);color:#fff;border-radius:999px;padding:9px 18px;max-width:90vw;box-shadow:0 10px 30px #0f172a40}
   .soon{text-align:center;padding:14px 6px 6px}
   .soon .ico{width:54px;height:54px;border-radius:50%;background:var(--tint);color:var(--blue);display:grid;place-items:center;margin:0 auto 12px;font-size:24px}
   .soon h3{font-size:22px;color:var(--ink);margin-bottom:6px}
@@ -206,6 +206,34 @@
   .stp.empty{background:var(--ink);color:#fff;border-color:var(--ink)}
   .cbar{height:8px;border-radius:999px;background:var(--raise);margin:12px 0;overflow:hidden}
   .cbar i{display:block;height:100%;background:var(--blue);border-radius:999px;transition:width .3s}
+
+  /* ---- P&L summary card (the PNG export below draws the same layout) ---- */
+  .pnl{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;margin-bottom:10px}
+  .pnlhead{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;background:var(--ink);color:#fff;font-weight:700}
+  .pnlbody{padding:14px}
+  .pnlbal{font:700 30px/1.2 var(--mono);color:var(--ink);overflow-wrap:anywhere}
+  .pnlbal.long{font-size:21px}
+  .pnlres{margin:12px 0;padding:10px 12px;border-radius:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;border:1px solid var(--ink);color:var(--ink)}
+  .pnlres.profit{background:var(--blue);border-color:var(--blue);color:#fff}
+  .pnlres strong{font-size:15px}
+  .pnlres span{display:block;font-size:11.5px}
+  .pnlres b{font:700 20px var(--mono);white-space:nowrap}
+  .pnl .btn{width:100%}
+
+  /* ---- daily account check-in (mandatory: deliberately NOT a .modal, so backdrop / Escape / close handlers skip it) ---- */
+  .checkin{position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.6);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+  .checkin form{display:flex;flex-direction:column;gap:12px}
+  .checkin fieldset{border:0;min-width:0}
+  .checkin legend{font-size:11.5px;color:var(--muted);margin-bottom:4px}
+  .pnlsel{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pnlsel label{position:relative;cursor:pointer}
+  .pnlsel input{position:absolute;opacity:0;width:1px;height:1px}
+  .pnlsel span{display:grid;place-items:center;min-height:44px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--ink);font-size:13px;font-weight:700}
+  .pnlsel input[value="Profit"]:checked+span{background:var(--blue);border-color:var(--blue);color:#fff}
+  .pnlsel input[value="Loss"]:checked+span{background:var(--ink);border-color:var(--ink);color:#fff}
+  .pnlsel input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
+  .checkin [aria-invalid="true"]{border-color:#dc2626}
+  #ciErr{color:#b91c1c;font-weight:600} #ciErr:empty{display:none}
 
   /* ---- Signals, VIP, notifications ---- */
   .hnav .nd{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--blue);border:2px solid #fff}
@@ -585,6 +613,21 @@
     <div class="cbar"><i id="crBar"></i></div>
     <div id="crRows"></div>
   </div>
+  <div class="crcard">
+    <div class="crtop"><div class="muted small">Daily check-in</div><span class="stp" id="ciSt">Pending</span></div>
+    <div id="ciRows"></div>
+  </div>
+  <section class="pnl" aria-labelledby="pnlTitle">
+    <div class="pnlhead"><span id="pnlTitle">P&amp;L summary</span><span id="pnlDay"></span></div>
+    <div class="pnlbody">
+      <p class="muted small" id="pnlEmpty">Your summary appears after your first daily check-in.</p>
+      <div id="pnlData" hidden>
+        <div class="muted small">Last 7 days</div><div class="pnlbal" id="pnlBal"></div><div class="muted small" id="pnlMonth"></div>
+        <div class="pnlres" id="pnlRes"><div><strong id="pnlStatus"></strong><span id="pnlWhen"></span></div><b id="pnlAmt"></b></div>
+      </div>
+      <button class="btn primary" id="pnlDl" type="button" disabled>Download as Image</button>
+    </div>
+  </section>
   <div class="crcard" id="vipCard">
     <div class="crtop"><div><div class="muted small">VIP membership</div><div class="vipn" id="vipName">Not a VIP member</div></div><span class="stp" id="vipSt">Inactive</span></div>
     <div id="vipRows"></div>
@@ -592,6 +635,22 @@
   <div class="crcard"><div class="muted small" style="margin-bottom:6px">Recent usage</div><div id="crLog"></div></div>
   <p class="muted small">Standard members get 1 free Auto Analyze run. VIP members have unlimited analysis. Chart updates, drawings and PNG downloads are always free.</p>
   <div class="btns"><button class="btn" id="pushBtn" type="button" hidden>🔔 Enable signal alerts</button><a class="btn blue" id="upgradeBtn" href="vip.html">Upgrade to VIP</a><button class="btn primary" id="signOut">Sign Out</button></div>
+</div></div>
+<div class="checkin" id="m-checkin" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="ciTitle" aria-describedby="ciIntro">
+  <div class="mhead"><b id="ciTitle">Daily account check-in</b><span class="muted small" id="ciDate"></span></div>
+  <p class="muted small" id="ciIntro" style="margin-bottom:12px">Required once a day before you can use your Account.</p>
+  <form id="ciForm" novalidate>
+    <fieldset id="ciResult"><legend id="ciYday">Yesterday was</legend>
+      <div class="pnlsel">
+        <label><input type="radio" name="result" value="Profit"><span>▲ Profit</span></label>
+        <label><input type="radio" name="result" value="Loss"><span>▼ Loss</span></label>
+      </div>
+    </fieldset>
+    <label>How much was it yesterday? ($)<input name="amount" inputmode="decimal" autocomplete="off" placeholder="e.g. 125.50"></label>
+    <p class="muted small">Enter the amount without a + or − sign. No trades yesterday? Pick either option and enter 0.</p>
+    <p class="small" id="ciErr" role="alert"></p>
+    <button class="btn primary" id="ciGo">Submit check-in</button>
+  </form>
 </div></div>
 <div class="modal" id="m-news" hidden><div class="mbox" role="dialog" aria-label="News">
   <div class="mhead"><b>News</b><button class="btn" data-close aria-label="Close">✕</button></div>
@@ -2009,10 +2068,11 @@ function paintAcct(){
   if(user){ b.className = 'hbtn acct'; b.innerHTML = ICON; b.title = 'Account'; b.setAttribute('aria-label','Account'); }
   else{ b.className = 'hbtn login'; b.textContent = 'Log In'; b.title = 'Log In'; b.removeAttribute('aria-label'); }
   $('bellBtn').hidden = !user;
+  syncCheckin();
 }
 function renderAcct(){
   if(!user) return;
-  renderVip();
+  renderVip(); renderCheckin();
   const a = acctData || {}, c = credits(), used = a.used || 0, vip = isVipActive();
   const st = vip ? 'Unlimited' : c <= 0 ? 'Finished' : 'Active';
   $('acName').textContent = user.name; $('acMail').textContent = user.email; $('acAv').textContent = (user.name || '?').trim().charAt(0).toUpperCase();
@@ -2025,7 +2085,7 @@ function renderAcct(){
   const log = a.log || [];
   $('crLog').replaceChildren(...(log.length ? log.map(l => row(new Date(l.t).toLocaleString('en-GB',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}), l.pair+' · '+l.tf+(l.vip ? ' · VIP' : ' · −1'))) : [el('span','muted small','No analyses run yet.')]));
 }
-function openAcct(){ renderAcct(); openM('m-acct'); }
+function openAcct(){ renderAcct(); openM('m-acct'); syncCheckin(); }
 function setAm(m){
   amode = m; const up = m === 'up';
   $('fName').hidden = !up; $('fPw2').hidden = !up;
@@ -2227,6 +2287,177 @@ function renderVip(){
   $('vipRows').replaceChildren(...rows);
 }
 
+/* ---- daily account check-in ----
+   Stored on users/{uid}: lastCheckin {date, pnlDate, balance, result, amount, at} and checkins[] (newest first).
+   "date" is the YYYY-MM-DD day in Sri Lanka time. */
+const CI_KEEP = 90;   // days of history kept on the user document
+const dayKey = (ms = Date.now()) => new Intl.DateTimeFormat('en-CA', {timeZone:TZ, year:'numeric', month:'2-digit', day:'2-digit'}).format(ms);
+let ciUid = '', ciBusy = false, ciLocked = [];
+const checkedInToday = () => !!(acctData && acctData.lastCheckin && acctData.lastCheckin.date === dayKey());
+
+function renderCheckin(){
+  const c = acctData && acctData.lastCheckin, done = checkedInToday();
+  renderPnl();
+  $('ciSt').textContent = done ? 'Done today' : 'Pending';
+  $('ciSt').className = 'stp ' + (done ? 'active' : 'low');
+  if(!c){ $('ciRows').replaceChildren(el('span','muted small','No check-in yet.')); return; }
+  $('ciRows').replaceChildren(
+    row('Last 7 days', signedMoney(periodNet(7)), periodNet(7) < 0 ? 'down' : 'up'),
+    row('P&L for ' + c.pnlDate, c.result + ' · ' + money(c.amount), c.result === 'Profit' ? 'up' : 'down'),
+    row('Checked in', c.date));
+}
+
+/* ---- P&L summary card + PNG export ---- */
+const signedMoney = v => (v > 0 ? '+' : v < 0 ? '−' : '') + money(Math.abs(v));
+// net of the last n days, ending yesterday (by P&L date)
+function periodNet(n){
+  const from = dayKey(Date.now() - n*864e5);
+  const list = (acctData && acctData.checkins) || [];
+  return Math.round(list.filter(x => x.pnlDate >= from).reduce((t, x) => t + (x.result === 'Loss' ? -1 : 1) * Number(x.amount || 0), 0) * 100) / 100;
+}
+function pnlSummary(){
+  const c = acctData && acctData.lastCheckin;
+  if(!c) return null;
+  const profit = c.result === 'Profit';
+  return {profit, status:c.result, date:c.date, week:signedMoney(periodNet(7)), month:signedMoney(periodNet(30)),
+    amount:(c.amount ? (profit ? '+' : '−') : '') + money(c.amount),
+    // "Yesterday" is only true if the latest check-in was made today
+    when:(c.date === dayKey() ? 'Yesterday, ' : 'On ') + c.pnlDate};
+}
+function renderPnl(){
+  const d = pnlSummary();
+  $('pnlEmpty').hidden = !!d; $('pnlData').hidden = !d; $('pnlDl').disabled = !d;
+  $('pnlDay').textContent = d ? d.date : '';
+  if(!d) return;
+  $('pnlBal').textContent = d.week; $('pnlMonth').textContent = 'Last 30 days: ' + d.month;
+  $('pnlRes').className = 'pnlres' + (d.profit ? ' profit' : '');
+  $('pnlStatus').textContent = (d.profit ? '▲ ' : '▼ ') + d.status;
+  $('pnlWhen').textContent = d.when;
+  $('pnlAmt').textContent = d.amount;
+}
+function drawPnl(d){
+  const W = 540, H = 400, S = 2;   // 1080 x 800 image
+  const o = document.createElement('canvas'); o.width = W*S; o.height = H*S;
+  const x = o.getContext('2d'); x.scale(S,S);
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  const ink = v('--ink'), blue = v('--blue'), muted = v('--muted'), sans = v('--sans'), mono = v('--mono');
+  const box = (bx,by,bw,bh,r) => { x.beginPath(); x.moveTo(bx+r,by); x.arcTo(bx+bw,by,bx+bw,by+bh,r); x.arcTo(bx+bw,by+bh,bx,by+bh,r); x.arcTo(bx,by+bh,bx,by,r); x.arcTo(bx,by,bx+bw,by,r); x.closePath(); };
+  // shrinks the type until the text fits, so large figures are never cut off
+  const text = (t, tx, ty, size, weight, family, color, max, align) => {
+    do{ x.font = `${weight} ${size}px ${family}`; }while(x.measureText(t).width > max && --size > 8);
+    x.fillStyle = color; x.textAlign = align || 'left'; x.fillText(t, tx, ty);
+  };
+  x.textBaseline = 'middle';
+  x.fillStyle = v('--bg'); x.fillRect(0,0,W,H);
+  x.save(); box(24,24,492,352,18); x.clip();
+  x.fillStyle = '#fff'; x.fillRect(24,24,492,352);
+  x.fillStyle = ink; x.fillRect(24,24,492,64);
+  x.restore();
+  box(24,24,492,352,18); x.strokeStyle = v('--line'); x.lineWidth = 1; x.stroke();
+  text('MD AUTO ANALYZER', 48, 46, 16, 800, sans, '#fff', 300);
+  text('P&L summary', 48, 68, 13, 500, sans, '#cbd5e1', 300);
+  text('Last 7 days', 48, 120, 14, 500, sans, muted, 444);
+  text(d.week, 48, 158, 44, 700, mono, ink, 444);
+  box(48,196,444,100,14);
+  if(d.profit){ x.fillStyle = blue; x.fill(); }
+  else{ x.strokeStyle = ink; x.lineWidth = 1.5; x.stroke(); }
+  const fg = d.profit ? '#fff' : ink;
+  text((d.profit ? '▲ ' : '▼ ') + d.status, 68, 232, 22, 800, sans, fg, 170);
+  text(d.when, 68, 264, 13, 500, sans, fg, 170);
+  text(d.amount, 472, 246, 32, 700, mono, fg, 220, 'right');
+  text('Latest check-in', 48, 334, 14, 500, sans, muted, 200);
+  text(d.date, 492, 334, 16, 700, mono, ink, 220, 'right');
+  text('Figures as entered at check-in', 48, 357, 11, 500, sans, muted, 444);
+  return o;
+}
+$('pnlDl').onclick = async () => {
+  const d = pnlSummary();
+  if(!d) return;
+  try{
+    // web fonts must be ready before drawing; if they cannot load, the fallback fonts are used
+    if(document.fonts) await Promise.all(['500 14px Inter','800 16px Inter','700 44px "JetBrains Mono"'].map(f => document.fonts.load(f))).catch(() => {});
+    drawPnl(d).toBlob(b => {
+      if(!b) return toast('Could not create the image.');
+      const a = el('a'); a.href = URL.createObjectURL(b);
+      a.download = `md-pnl-summary-${d.date}.png`;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast('P&L card downloaded.');
+    }, 'image/png');
+  }catch(e){ console.warn('P&L image', e); toast('Could not create the image.'); }
+};
+
+/* Single place that decides whether the mandatory pop-up is on screen */
+function syncCheckin(){
+  const box = $('m-checkin');
+  const need = !!(user && acctData && !$('m-acct').hidden && !checkedInToday());
+  if(user && ciUid !== user.uid){ ciUid = user.uid; $('ciForm').reset(); ciError(''); }   // never show one user's typing to another
+  if(need){
+    $('ciDate').textContent = dayKey();
+    $('ciYday').textContent = 'Did you make a profit or a loss yesterday (' + dayKey(Date.now() - 864e5) + ')?';
+  }
+  if(need === !box.hidden) return;
+  box.hidden = !need;
+  if(need){   // make everything behind the pop-up unclickable and unfocusable
+    ciLocked = [...document.body.children].filter(n => n !== box && !n.inert);
+    ciLocked.forEach(n => n.inert = true);
+    $('ciForm').querySelector('[name=result]').focus();
+  }else{
+    ciLocked.forEach(n => n.inert = false); ciLocked = [];
+    $('ciForm').reset(); ciError('');
+    if(user && !$('m-acct').hidden) renderAcct();
+  }
+}
+
+function ciError(text, field){
+  $('ciErr').textContent = text;
+  $('ciForm').querySelectorAll('[aria-invalid]').forEach(n => n.removeAttribute('aria-invalid'));
+  if(field){ field.setAttribute('aria-invalid','true'); field.focus(); }
+}
+/* "1,250.50" or "1250.5" -> number. Anything else (signs, letters, "1,5", 3+ decimals) -> NaN */
+function ciMoney(v){
+  const t = String(v).trim();
+  if(!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(t)) return NaN;
+  const n = Number(t.replace(/,/g,''));
+  return n <= 1e12 ? n : NaN;
+}
+
+$('ciForm').onsubmit = async e => {
+  e.preventDefault();
+  if(ciBusy || !user || !fb) return;
+  const f = e.target.elements;
+  const result = f.result.value, amount = ciMoney(f.amount.value);
+  if(result !== 'Profit' && result !== 'Loss'){ ciError('Choose whether yesterday was Profit or Loss.'); $('ciForm').querySelector('[name=result]').focus(); return; }
+  if(Number.isNaN(amount)) return ciError("Enter yesterday's amount as a number without a sign (up to 2 decimals).", f.amount);
+  ciError('');
+  ciBusy = true; $('ciGo').disabled = true; $('ciGo').textContent = 'Saving…';
+  const uid = user.uid, ref = userRef(), now = Date.now();
+  const entry = {date:dayKey(now), pnlDate:dayKey(now - 864e5), result, amount, at:now};
+  let timer;
+  try{
+    // A transaction only succeeds once the server has the data, and never overwrites a check-in made today on another device
+    const save = fb.Fs.runTransaction(fbDb, async tx => {
+      const d = (await tx.get(ref)).data() || {};
+      if(d.lastCheckin && d.lastCheckin.date === entry.date) return {lastCheckin:d.lastCheckin, checkins:d.checkins || []};
+      const upd = {lastCheckin:entry, checkins:[entry, ...(d.checkins || [])].slice(0, CI_KEEP)};
+      tx.update(ref, upd);
+      return upd;
+    });
+    const saved = await Promise.race([save, new Promise((_, no) => timer = setTimeout(() => no(new Error('timed out')), 15000))]);
+    if(!user || user.uid !== uid) return;
+    Object.assign(acctData, saved);
+    syncCheckin(); renderAcct();
+    toast('Check-in saved.');
+  }catch(err){
+    console.warn('Check-in', err);
+    ciError('Could not save (' + (err.code || err.message) + '). Check your connection and try again.');
+  }finally{
+    clearTimeout(timer); ciBusy = false; $('ciGo').disabled = false; $('ciGo').textContent = 'Submit check-in';
+  }
+};
+// Escape must not close the pop-up, or the Account window underneath it
+addEventListener('keydown', e => { if(e.key === 'Escape' && !$('m-checkin').hidden){ e.preventDefault(); e.stopPropagation(); } }, true);
+setInterval(syncCheckin, 30000);   // the day can roll over while Account is open
+
 /* ---- live listeners ---- */
 function startWatchers(){
   stopWatchers();
@@ -2237,6 +2468,7 @@ function startWatchers(){
     acctData = snap.data({serverTimestamps:'estimate'});
     checkExpiry();
     if(!$('m-acct').hidden) renderAcct();
+    syncCheckin();
     if(vipKey() !== was){ renderSignals(); renderNotifs(); paintPush(); reconcileLoadedSignal(); }
   }, e => console.warn('User listener', e));
   unsubNotif = Fs.onSnapshot(Fs.query(Fs.collection(fbDb,'notifications'), Fs.orderBy('createdAt','desc'), Fs.limit(50)), snap => {
