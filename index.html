@@ -550,6 +550,8 @@
   .lfoot div{display:flex;gap:8px}
   #lyTabs{margin-bottom:8px}
   #lyPane{min-height:120px}
+  .nc{display:inline-block;margin-left:6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--blue);color:#fff;font:700 10px/18px var(--mono);font-style:normal;text-align:center}
+  .nc:empty{display:none}
 </style>
 </head>
 <body class="panel-closed">
@@ -656,6 +658,7 @@
         <div class="pick"><label>Stop loss<input name="stop" inputmode="decimal"></label><button type="button" class="btn" data-pick="stop" data-name="STOP LOSS" aria-label="Pick stop on chart">⌖</button></div>
         <div class="pick"><label>Take profit 1<input name="tp1" inputmode="decimal"></label><button type="button" class="btn" data-pick="tp1" data-name="TAKE PROFIT 1" aria-label="Pick TP1 on chart">⌖</button></div>
         <div class="pick"><label>Take profit 2 (optional)<input name="tp2" inputmode="decimal"></label><button type="button" class="btn" data-pick="tp2" data-name="TAKE PROFIT 2" aria-label="Pick TP2 on chart">⌖</button></div>
+        <div class="pick"><label>Take profit 3 (optional)<input name="tp3" inputmode="decimal"></label><button type="button" class="btn" data-pick="tp3" data-name="TAKE PROFIT 3" aria-label="Pick TP3 on chart">⌖</button></div>
         <button hidden></button>
       </form>
       <div class="card" id="tradeOut" aria-live="polite"></div>
@@ -748,6 +751,7 @@
 </div></div>
 <div class="modal pop" id="m-notif" hidden><div class="mbox pbox" role="dialog" aria-label="Notifications">
   <div class="mhead"><b>Notifications <span class="stp active" id="notifCount">0 unread</span></b><button class="btn" data-close aria-label="Close">✕</button></div>
+  <div class="tabs" id="nTabs" role="tablist" style="margin-bottom:10px"><button type="button" role="tab" data-nt="main" aria-selected="true">Main<i class="nc" id="ncMain"></i></button><button type="button" role="tab" data-nt="sig" aria-selected="false">Signals<i class="nc" id="ncSig"></i></button></div>
   <div class="btns" style="margin:0 0 10px"><button class="btn" id="notifAll">Mark all as read</button></div>
   <div id="notifList"></div>
 </div></div>
@@ -930,7 +934,7 @@ function atrOf(c, n=14){
 function analyze(c, L, price, opt){
   const out = {trend:0, breaks:[], obs:[], fvgs:[], liq:[], sr:[], cons:[], atr:atrOf(c), idea:null, why:''};
   const n = c.length;
-  const cfg = Object.assign({obMax:3, fvgMin:.25, fvgMax:3, liqMax:3, liqTol:.15, srTouch:2, srMax:3, consMin:10, consRange:3, consMax:3, kz:false, open:true}, opt || {});
+  const cfg = Object.assign({obMax:3, fvgMin:.25, fvgMax:3, liqMax:3, liqTol:.15, srTouch:2, srMax:3, consMin:10, consRange:3, consMax:3, kz:false, open:true, pip:1, tpPips:null}, opt || {});
   if(n < 50){ out.why = 'Not enough candles.'; return out; }
   const atr = out.atr, highs = [], lows = [];
   for(let i=L; i<n-L; i++){
@@ -1076,11 +1080,21 @@ function analyze(c, L, price, opt){
     ...out.sr.filter(l => l.dir === -d).map(l => ({p:l.p - d*pad, src:l.res ? 'resistance' : 'support'}))
   ];
   const pick = (lo, hi) => pool.filter(x => R(x.p) >= lo && R(x.p) <= hi).sort((x,y) => R(x.p)-R(y.p))[0];
-  const t1 = pick(1.5, cap-1), p1 = t1 ? t1.p : entry + d*risk*2;
-  const t2 = pick(R(p1)+.75, cap), p2 = t2 ? t2.p : entry + d*risk*cap;
+  let t1, t2, p1, p2, s1, s2;
+  if(cfg.tpPips){
+    // pip based targets: TP1 at least [0] pips, TP2 about [1] pips. A market level in that zone is used, otherwise the exact pip distance.
+    const [a, b] = cfg.tpPips, D = p => (p - entry)*d/cfg.pip;
+    const near = (lo, hi) => pool.filter(x => D(x.p) >= lo && D(x.p) <= hi).sort((x,y) => D(x.p)-D(y.p))[0];
+    t1 = near(a, a+30); p1 = t1 ? t1.p : entry + d*a*cfg.pip; s1 = t1 ? t1.src : a + ' pips';
+    t2 = near(b, b+30); p2 = t2 ? t2.p : entry + d*b*cfg.pip; s2 = t2 ? t2.src : b + ' pips';
+  }else{
+    t1 = pick(1.5, cap-1); p1 = t1 ? t1.p : entry + d*risk*2; s1 = t1 ? t1.src : '1:2 default';
+    t2 = pick(R(p1)+.75, cap); p2 = t2 ? t2.p : entry + d*risk*cap; s2 = t2 ? t2.src : '1:' + cap + ' max';
+  }
   const r2 = v => Math.round(v*10**DP)/10**DP;
   out.idea = {dir:d, entry:r2(entry), stop:r2(stop), tp1:r2(p1), tp2:r2(p2), rr:R(p1), kind:z.kind,
-    conf, score, cap, src1:t1 ? t1.src : '1:2 default', src2:t2 ? t2.src : '1:' + cap + ' max'};
+    conf, score, cap, mode:cfg.tpPips ? 'pips' : 'rr', src1:s1, src2:s2,
+    pips1:Math.round(Math.abs(p1-entry)/cfg.pip*10)/10, pips2:Math.round(Math.abs(p2-entry)/cfg.pip*10)/10};
   return out;
 }
 /* Which side is this trade, and are the levels consistent? */
@@ -1567,6 +1581,8 @@ const LDEF = {
     st:{c1:'#475569', c2:'#2563eb', width:1.2}, stF:[COL('c1','Fast EMA color'), COL('c2','Slow EMA color'), NUMF('width','Line width',.5,4,.5)]}
 };
 const LKEYS = Object.keys(LDEF);
+/* pip based targets per pair: [TP1 minimum, TP2 target]. XAUUSD: 1 pip = $0.10, so 40 pips = $4 and 100 pips = $10 */
+const TP_PIPS = {XAUUSD:[40,100]};
 /* saved settings are merged over the defaults, so a missing key always falls back safely */
 const LV = k => { const d = LDEF[k], u = prefs.lay[k] || {};
   return {in:Object.assign({}, d.in, u.in), st:Object.assign({}, d.st, u.st), tf:Array.isArray(u.tf) ? u.tf : ALLTF}; };
@@ -1582,7 +1598,7 @@ function marketCtx(t){
 }
 function analysisOpts(t){
   const ob = LV('ob').in, fv = LV('fvg').in, lq = LV('liq').in, sr = LV('sr').in, cs = LV('cons').in;
-  return {obMax:+ob.max, fvgMin:+fv.min, fvgMax:+fv.max, liqMax:+lq.max, liqTol:+lq.tol, srTouch:+sr.touch, srMax:+sr.max, consMin:+cs.min, consRange:+cs.range, consMax:+cs.max, ...marketCtx(t)};
+  return {obMax:+ob.max, fvgMin:+fv.min, fvgMax:+fv.max, liqMax:+lq.max, liqTol:+lq.tol, srTouch:+sr.touch, srMax:+sr.max, consMin:+cs.min, consRange:+cs.range, consMax:+cs.max, ...marketCtx(t), pip:pipOf(PID), tpPips:TP_PIPS[PID] || null};
 }
 let candles = [], gen = 0, activeSource = null, lastOk = 0, result = null, failStreak = 0;
 /* Signal time (ms): while a signal is loaded on the chart, Auto Analyze reads the market as it was when that signal was published */
@@ -1727,7 +1743,7 @@ async function poll(){
       }
     }
     lastOk = Date.now();
-    liveTrade(); checkLevels();
+    liveTrade(); checkLevels(); checkBE();
     if(closed) runAnalysis();
     draw(); calibrate();
   }catch{
@@ -1837,7 +1853,7 @@ function render(){
   const span0 = (max-min) || 1;
   if(trade){   // keep nearby trade levels on screen (also when a past signal is shown)
     for(const p of [trade.entry, trade.stop, trade.tp1, trade.tp2, trade.tp3]){
-      if(p && p > min - span0 && p < max + span0){ min = Math.min(min,p); max = Math.max(max,p); }
+      if(p && p > min - span0*0.35 && p < max + span0*0.35){ min = Math.min(min,p); max = Math.max(max,p); }   // only close levels; far ones are pinned to the edge instead of squashing the candles
     }
   }
   const mid = (min+max)/2, half = (max-min || 1)/2 * 1.12 * view.zoom;
@@ -1984,22 +2000,39 @@ function paintTrade(pw){
   const iEnd = t.endT ? iOf(t.endT) + 2 : n-1 + EXT;
   const right = Math.min(pw, Math.max(X(iEnd), x + 150));
   if(x >= pw || right <= x) return;
-  const zone = (a,b,fill) => { g.fillStyle = fill; g.fillRect(x, Math.min(Y(a),Y(b)), right-x, Math.abs(Y(a)-Y(b))); };
+  const last = t.tp3 || t.tp2 || t.tp1, d = t.dir, ph = plotH();
+  const zone = (a,b,fill) => {
+    const y1 = Math.max(0, Math.min(ph, Math.min(Y(a),Y(b)))), y2 = Math.max(0, Math.min(ph, Math.max(Y(a),Y(b))));
+    if(y2 > y1){ g.fillStyle = fill; g.fillRect(x, y1, right-x, y2-y1); }
+  };
   zone(t.entry, t.stop, '#11182726');
-  zone(t.entry, t.tp3 || t.tp2 || t.tp1, '#2563eb22');
+  zone(t.entry, last, '#2563eb22');
   const rr = p => (Math.abs(p-t.entry)/Math.abs(t.entry-t.stop)).toFixed(1)+'R';
-  const lv = (p,color,text) => { line(x,Y(p),right,Y(p),color,[],1.5); tag(text, x+4, Y(p), color); };
-  lv(t.entry,'#2563eb',`ENTRY ${t.entry.toFixed(DP)}`);
-  lv(t.stop,'#111827',`SL ${t.stop.toFixed(DP)}`);
-  lv(t.tp1,'#2563eb',`TP1 ${t.tp1.toFixed(DP)} · ${rr(t.tp1)}`);
-  if(t.tp2) lv(t.tp2,'#2563eb',`TP2 ${t.tp2.toFixed(DP)} · ${rr(t.tp2)}`);
-  if(t.tp3) lv(t.tp3,'#2563eb',`TP3 ${t.tp3.toFixed(DP)} · ${rr(t.tp3)}`);
+  const rows = [
+    {p:t.stop,  c:'#111827', txt:`SL ${t.stop.toFixed(DP)}`},
+    {p:t.entry, c:'#2563eb', txt:`ENTRY ${t.entry.toFixed(DP)}`},
+    {p:t.tp1,   c:'#2563eb', txt:`TP1 ${rr(t.tp1)}`},
+    t.tp2 && {p:t.tp2, c:'#2563eb', txt:`TP2 ${rr(t.tp2)}`},
+    t.tp3 && {p:t.tp3, c:'#2563eb', txt:`TP3 ${rr(t.tp3)}`}].filter(Boolean);
+  rows.forEach(r => { const y = Y(r.p); if(y >= 0 && y <= ph) line(x, y, right, y, r.c, [], 1.5); });
+  // compact pills at the right edge; a level outside the view is pinned to the top / bottom edge with an arrow
+  g.font = '700 10px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+  const sorted = rows.map(r => { const y = Y(r.p), off = y < 0 ? '▲ ' : y > ph ? '▼ ' : '';
+    return {...r, off, y:Math.min(ph-9, Math.max(9, y))}; }).sort((u,v) => u.y - v.y);
+  for(let k=1;k<sorted.length;k++) if(sorted[k].y - sorted[k-1].y < 15) sorted[k].y = sorted[k-1].y + 15;
+  sorted.forEach(r => {
+    const txt = r.off + r.txt, w = g.measureText(txt).width + 10, px = Math.max(x + 2, right - w - 3);
+    g.fillStyle = r.c; g.fillRect(px, r.y - 7.5, w, 15);
+    g.fillStyle = '#fff'; g.fillText(txt, px + 5, r.y + 0.5);
+  });
   // BUY / SELL arrow at the entry
-  const y = Y(t.entry), d = t.dir, ax = Math.min(x+44, right-22), color = d>0 ? '#2563eb' : '#111827';
-  g.fillStyle = color; g.beginPath(); g.moveTo(ax,y+d*3); g.lineTo(ax-8,y+d*17); g.lineTo(ax+8,y+d*17); g.fill();
-  g.fillRect(ax-19, d>0 ? y+17 : y-35, 38, 18);
+  const y = Y(t.entry), ax = Math.min(x+34, right-60), color = d>0 ? '#2563eb' : '#111827';
+  if(y > 24 && y < ph - 24){
+  g.fillStyle = color; g.beginPath(); g.moveTo(ax,y+d*3); g.lineTo(ax-7,y+d*15); g.lineTo(ax+7,y+d*15); g.fill();
+  g.fillRect(ax-19, d>0 ? y+15 : y-33, 38, 18);
   g.fillStyle = '#fff'; g.font = '700 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(d>0?'BUY':'SELL', ax, d>0 ? y+26.5 : y-25.5);
+  g.fillText(d>0?'BUY':'SELL', ax, d>0 ? y+24.5 : y-23.5);
+  }
   // live running pips: only after the entry price has been touched
   const lp = tradePips(t);
   if(lp){
@@ -2157,9 +2190,9 @@ function ideaInfo(i){
   if(!i.conf) return [];
   const box = el('div','small');
   box.style.margin = '6px 0';
-  box.append(row('Confirmations', i.score + ' / ' + i.conf.length + ' · max target 1:' + i.cap));
+  box.append(row('Confirmations', i.score + ' / ' + i.conf.length + (i.mode === 'pips' ? '' : ' · max target 1:' + i.cap)));
   i.conf.forEach(c => box.append(el('div', c.ok ? 'up' : 'muted', (c.ok ? '✓ ' : '✗ ') + c.label)));
-  box.append(row('TP1 based on', i.src1), row('TP2 based on', i.src2));
+  box.append(row('TP1 based on', i.src1), row('TP2 based on', i.src2), row('TP1 / TP2 distance', i.pips1 + ' / ' + i.pips2 + ' pips'));
   return [box];
 }
 function renderAnalysis(){
@@ -2183,7 +2216,7 @@ function renderAnalysis(){
   if(!r.idea){ lv = null; idea.append(el('b','','No setup'), el('p','muted',r.why)); }
   else{
     const i = r.idea;
-    if(!lv || !lvEdited) lv = {entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2};
+    if(!lv || !lvEdited) lv = {entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, tp3:0};
     idea.append(el('b', i.dir>0?'up':'down', (i.dir>0?'BUY':'SELL')+' idea · pullback to '+i.kind),
       el('p','muted small','Edit any level. The chart and reward : risk update instantly.'), ...ideaInfo(i));
     const grid = el('div','grid'), rrBox = el('div','rrbox');
@@ -2193,7 +2226,7 @@ function renderAnalysis(){
         [row('Reward : risk (TP1)', q.rr1.toFixed(2)+' : 1'), ...(q.rr2 ? [row('Reward : risk (TP2)', q.rr2.toFixed(2)+' : 1')] : []), ...(q.rr3 ? [row('Reward : risk (TP3)', q.rr3.toFixed(2)+' : 1')] : [])]));
     };
     const apply = () => { if(!lvPlaced || !trade || lvRR(lv).error) return; fillTrade(lv); placeTradeNow(); };
-    [['entry','Entry'],['stop','Stop loss'],['tp1','Take profit 1'],['tp2','Take profit 2']].forEach(([k,label]) => {
+    [['entry','Entry'],['stop','Stop loss'],['tp1','Take profit 1'],['tp2','Take profit 2'],['tp3','Take profit 3']].forEach(([k,label]) => {
       const l = el('label','',label), inp = el('input'); inp.inputMode = 'decimal'; inp.value = lv[k] > 0 ? (+lv[k]).toFixed(DP) : '';
       inp.oninput = () => { lv[k] = Number(inp.value.replace(/,/g,'')) || 0; lvEdited = true; paintRR(); clearTimeout(lvT); lvT = setTimeout(apply, 200); };
       l.append(inp); grid.append(l);
@@ -2211,14 +2244,14 @@ function renderAnalysis(){
 
 /* ================= Trade levels ================= */
 const tradeForm = $('tradeForm');
-const LEVELS = ['entry','stop','tp1','tp2'];
+const LEVELS = ['entry','stop','tp1','tp2','tp3'];
 let trade = store.get('trade', null), pickField = null;
 if(trade && !(trade.entry > 0 && trade.stop > 0 && trade.tp1 > 0)) trade = null;
 const level = k => Number(String(tradeForm.elements[k].value).replace(/,/g,'').trim()) || 0;
 function fillTrade(v){ LEVELS.forEach(k => tradeForm.elements[k].value = v[k] ? v[k] : ''); }
 function placeTradeNow(at){
-  const [entry, stop, tp1, tp2] = LEVELS.map(level);
-  const side = tradeSide(entry, stop, tp1, tp2);
+  const [entry, stop, tp1, tp2, tp3] = LEVELS.map(level);
+  const side = tradeSide(entry, stop, tp1, tp2, tp3);
   if(side.error || !candles.length){
     trade = null; store.set('trade', null);
     renderTrade(side.error || 'Waiting for price data…'); draw(); return;
@@ -2230,7 +2263,7 @@ function placeTradeNow(at){
     for(let i = n-1; i >= 0; i--) if(candles[i].t <= at){ k = i; break; }
   }
   const ref = candles[Math.max(0, k)];
-  trade = {entry, stop, tp1, tp2, dir:side.dir, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending'};
+  trade = {entry, stop, tp1, tp2, tp3, dir:side.dir, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending'};
   if(k >= 0){ stepTrade(trade, ref.c, ref.c); markEnd(ref); }
   for(let i = k+1; i < n && !isFinal(trade); i++){ if(stepTrade(trade, candles[i].h, candles[i].l)) markEnd(candles[i]); }
   if(at > 0 && k < 0) toast('This signal is older than the candles this feed can load. Replay starts from the oldest loaded candle.', 6000);
@@ -2268,7 +2301,13 @@ function liveTrade(){
     if(['tp','tp1','tp2','tp3'].includes(trade.status)){   // live TP hit on the chart
       toast(statusText(trade), 6000);
       tpSound(loadedSigId || 'chart'+trade.placed, trade.status === 'tp' ? 'tp1' : trade.status);
+      if(!loadedSigId) signalEvent(trade.status, chartSig(), 'chart'+trade.placed+':'+trade.status, true);
     }
+    if(!loadedSigId && ['sl','tp1sl','tp2sl'].includes(trade.status)) signalEvent('sl', chartSig(), 'chart'+trade.placed+':sl');
+  }
+  if(!loadedSigId && trade.status === 'active' && !trade.beSent){   // +30 pips in profit: move the stop loss to break-even
+    const lp = tradePips(trade);
+    if(lp && lp.pips >= BE_PIPS){ trade.beSent = true; store.set('trade', trade); signalEvent('be', chartSig(), 'chart'+trade.placed+':be'); }
   }
 }
 function replayTrade(){   // catch up on candles that opened while the page was closed
@@ -2676,7 +2715,7 @@ function fbMessage(e){
 }
 async function onUser(u){
   if(!u){
-    stopWatchers(); user = null; acctData = null; paintAcct(); renderNotifs(); startSignals();
+    stopWatchers(); user = null; acctData = null; evDocs = []; paintAcct(); renderNotifs(); startSignals();
     if(!firstAuth) setAuto(false); firstAuth = false; return;
   }
   user = {uid:u.uid, email:u.email || '', name:u.displayName || signupName || (u.email || 'Trader').split('@')[0], provider:provId(u)};
@@ -2745,6 +2784,7 @@ let idTok = '', offlineSent = false, expSent = '', hbT = null, expT = null, pend
 let unsubUser = null, unsubSig = null, unsubNotif = null;
 let sigDocs = [], sigState = 'idle', sigErr = '', sigFilter = 'all', sigFirst = true;
 let notifDocs = [], notifErr = '', notifFirst = true, localRead = new Set();
+let evDocs = [], notifTab = 'main';   // signal alerts of this device (TP / SL / break-even), newest first
 var loadedSigId = '';   // id of the signal whose levels are on the chart now (so live edits can re-draw it); var: read by early handlers
 try{ if(trade) loadedSigId = String(store.get('sigLink', '') || ''); }catch(e){}
 const sigEdits = new Map(), sigFlash = new Set();   // session-only: id -> {at, labels}; ids to flash on the next render
@@ -3219,8 +3259,8 @@ function startSignals(){
       if(!sigFirst && isVipActive()) snap.docChanges().forEach(ch => {   // admin marked a signal TP1 / TP2
         if(ch.type !== 'modified' || ch.doc.metadata.hasPendingWrites) return;
         const s = sigDocs.find(x => x.id === ch.doc.id), o = prevSigs.get(ch.doc.id);
-        if(!s || !o || s.st === o.st || !(s.st === 'tp1' || s.st === 'tp2')) return;
-        toast(ST_LBL[s.st]+': '+s.pair+' '+s.dir, 6000); tpSound(s.id, s.st);
+        if(!s || !o || s.st === o.st || !(s.st === 'tp1' || s.st === 'tp2' || s.st === 'sl')) return;
+        signalEvent(s.st, s, s.id+':'+s.st);
       });
       sigFirst = false; renderSignals(); sigFlash.clear();
     }, e => {
@@ -3410,9 +3450,84 @@ function onSigEdits(snap, prev){
     : 'Signal Edited: ' + edits.length + ' signals updated' + (synced ? ' · chart updated' : ''), 6000);
 }
 
+/* ---- Signal alerts: TP hit, SL hit and "move SL to break-even" (shown in Notifications > Signals) ---- */
+const BE_PIPS = 30;   // profit in pips at which the alert to move the stop loss to break-even fires
+const EVT = {
+  tp:['Take profit hit','Your take profit was reached.','TP'],
+  tp1:['TP1 hit','Take profit 1 reached. You can move your stop loss to break-even.','TP'],
+  tp2:['TP2 hit','Take profit 2 reached. Target complete.','TP'],
+  sl:['Stop loss hit','The stop loss was hit.','SL'],
+  be:['Move SL to break-even','Price is +' + BE_PIPS + ' pips in profit. Move your stop loss to the entry price to protect the trade.','BE']
+};
+const evKey = () => 'sigEv.' + (user ? user.uid : '');
+const evText = ev => { const x = EVT[ev.type] || ['Signal update','','']; return {title:x[0] + ' · ' + ev.pair + ' ' + ev.dir, text:x[1], tag:x[2]}; };
+const chartSig = () => ({chart:true, id:'chart' + trade.placed, pair:PAIR[1], dir:trade.dir > 0 ? 'BUY' : 'SELL'});
+async function systemEventAlert(ev){   // phone / desktop notification while the tab is hidden
+  try{
+    if(perm() !== 'granted' || !document.hidden) return;
+    const x = evText(ev), opts = {body:x.text, tag:'ev-' + ev.key, data:ev.sigId ? {signalId:ev.sigId} : {}};
+    const r = swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
+    if(r) r.showNotification(x.title, opts); else new Notification(x.title, opts);
+  }catch(e){ console.warn(e); }
+}
+/* One alert per signal and event. recordOnly = the caller already showed the toast and played the sound. */
+function signalEvent(type, sig, key, recordOnly){
+  if(user && evDocs.some(e => e.key === key)) return false;
+  const ev = {key, type, pair:sig.pair, dir:sig.dir, sigId:sig.chart ? '' : sig.id, ms:Date.now(), read:false};
+  if(user){
+    evDocs = [ev, ...evDocs].slice(0, 100); store.set(evKey(), evDocs); renderNotifs();
+    const b = $('bellBtn'); b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring');
+  }
+  if(!recordOnly){
+    toast(evText(ev).title, 7000);
+    if(type === 'tp1' || type === 'tp2' || type === 'tp') tpSound(key, type === 'tp' ? 'tp1' : type); else alertSound('sig');
+  }
+  systemEventAlert(ev);
+  return true;
+}
+/* Replay a published signal on the loaded candles (same rules as the chart trade): was entry touched, how far did price run in profit */
+function simSignal(s){
+  const side = tradeSide(s.entry, s.stop, s.tp1, s.tp2);
+  if(side.error || s.pid !== PID || !candles.length || (s.ms && s.ms < candles[0].t)) return null;
+  let k = candles.length - 1;
+  if(s.ms) for(let i = candles.length-1; i >= 0; i--) if(candles[i].t <= s.ms){ k = i; break; }
+  const pip = pipOf(PID), ref = candles[k];
+  const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry};
+  stepTrade(t, ref.c, ref.c);
+  let mfe = 0;
+  for(let i = k+1; i < candles.length && !isFinal(t); i++){
+    const c = candles[i], was = t.status;
+    stepTrade(t, c.h, c.l);
+    if(was !== 'pending') mfe = Math.max(mfe, (t.dir > 0 ? c.h - t.entry : t.entry - c.l)/pip);
+  }
+  return {status:t.status, mfe};
+}
+let beAt = 0;
+function checkBE(){   // runs with every price update; looks at the active signals of the pair on the chart
+  if(!user || !candles.length || sigState !== 'live' || !isVipActive() || Date.now() - beAt < 4000) return;
+  beAt = Date.now();
+  for(const s of sigDocs){
+    if(s.st !== 'active' || s.pid !== PID) continue;
+    const key = s.id + ':be';
+    if(evDocs.some(e => e.key === key)) continue;
+    const r = simSignal(s);
+    if(r && r.status === 'active' && r.mfe >= BE_PIPS) signalEvent('be', s, key);
+  }
+}
+function evItem(ev){
+  const b = el('button','nitem' + (ev.read ? '' : ' unread')); b.type = 'button';
+  const x = evText(ev), body = el('div','nbody'), t = el('b','', x.title);
+  t.append(el('span','vtag', x.tag)); body.append(t);
+  if(x.text) body.append(el('p','', x.text));
+  body.append(el('small','', fmtTime(ev.ms)));
+  b.append(el('i','ndot'), body);
+  b.onclick = () => { ev.read = true; store.set(evKey(), evDocs); renderNotifs(); };
+  return b;
+}
+
 /* ---- Notifications ---- */
 const readKey = () => 'readN.' + (user ? user.uid : '');
-function loadLocalRead(){ const a = store.get(readKey(), []); localRead = new Set(Array.isArray(a) ? a : []); }
+function loadLocalRead(){ const a = store.get(readKey(), []); localRead = new Set(Array.isArray(a) ? a : []); const e = store.get(evKey(), []); evDocs = Array.isArray(e) ? e : []; }
 function notifMatches(n){
   if(!user) return false;
   if(n.targetMode === 'all') return true;
@@ -3440,13 +3555,20 @@ function announce(n){
   toast(t.length > 140 ? t.slice(0,137)+'…' : t, 6000);
 }
 function renderNotifs(){
-  const list = user ? notifDocs.filter(notifMatches) : [];
-  const unread = list.filter(n => !isRead(n)).length, bdg = $('bellBdg');
+  const list = user ? notifDocs.filter(notifMatches) : [], evs = user ? evDocs : [];
+  const uMain = list.filter(n => !isRead(n)).length, uSig = evs.filter(e => !e.read).length, unread = uMain + uSig, bdg = $('bellBdg');
   bdg.hidden = !unread; bdg.textContent = unread > 9 ? '9+' : String(unread);
   $('bellBtn').setAttribute('aria-label', 'Notifications' + (unread ? ', '+unread+' unread' : ''));
-  $('notifCount').textContent = unread+' unread';
-  $('notifAll').disabled = !unread;
+  $('ncMain').textContent = uMain ? String(uMain) : ''; $('ncSig').textContent = uSig ? String(uSig) : '';
+  document.querySelectorAll('#nTabs [data-nt]').forEach(b => b.setAttribute('aria-selected', b.dataset.nt === notifTab));
+  const cur = notifTab === 'sig' ? uSig : uMain;
+  $('notifCount').textContent = cur+' unread';
+  $('notifAll').disabled = !cur;
   const box = $('notifList');
+  if(notifTab === 'sig'){
+    box.replaceChildren(...(evs.length ? evs.map(evItem) : [el('div','sigempty','No signal alerts yet. TP hit, SL hit and "move SL to break-even" alerts appear here.')]));
+    return;
+  }
   if(!list.length){
     box.replaceChildren(el('div','sigempty', notifErr ? 'Notifications could not be loaded. Check the Firestore rules for the notifications collection.' : 'No notifications yet. Updates from the team appear here live.'));
     return;
@@ -3464,7 +3586,11 @@ function renderNotifs(){
   }));
 }
 $('bellBtn').onclick = () => { if(!user) return; renderNotifs(); openM('m-notif'); };
-$('notifAll').onclick = () => markRead(notifDocs.filter(notifMatches));
+$('notifAll').onclick = () => {
+  if(notifTab === 'sig'){ evDocs.forEach(e => e.read = true); store.set(evKey(), evDocs); renderNotifs(); }
+  else markRead(notifDocs.filter(notifMatches));
+};
+document.querySelectorAll('#nTabs [data-nt]').forEach(b => b.onclick = () => { notifTab = b.dataset.nt; renderNotifs(); });
 
 function runAuto(){
   if(candles.length < 50){ toast('Chart data has not loaded yet. Your credit was not used.', 5000); return; }
@@ -3600,8 +3726,8 @@ function renderChk(){
 }
 $('chkReset').onclick = () => { chkS = []; store.set('chk', chkS); renderChk(); };
 function placeTrade(){
-  const [e,s,t1,t2] = LEVELS.map(level), side = tradeSide(e,s,t1,t2);
-  const same = trade && trade.entry === e && trade.stop === s && trade.tp1 === t1 && (trade.tp2 || 0) === t2;
+  const [e,s,t1,t2,t3] = LEVELS.map(level), side = tradeSide(e,s,t1,t2,t3);
+  const same = trade && trade.entry === e && trade.stop === s && trade.tp1 === t1 && (trade.tp2 || 0) === t2 && (trade.tp3 || 0) === t3;
   if(!prefs.guard || side.error || same || !candles.length) return placeTradeNow();
   const k = killzone(), c = chkState();
   $('guardBody').replaceChildren(
