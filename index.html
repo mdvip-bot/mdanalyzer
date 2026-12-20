@@ -8,6 +8,30 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M5 23l7-8 5 4 10-11' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<script>
+/* Compatibility + diagnostics: runs before the app so older phone browsers and in-app browsers still work */
+(function(){
+  if(!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function(){
+    while(this.firstChild) this.removeChild(this.firstChild);
+    for(var i=0;i<arguments.length;i++){ var a = arguments[i]; this.appendChild(a && typeof a === 'object' && a.nodeType ? a : document.createTextNode(String(a))); }
+  };
+  if(window.MediaQueryList && !MediaQueryList.prototype.addEventListener) MediaQueryList.prototype.addEventListener = function(t, f){ this.addListener(f); };
+  if(!window.ResizeObserver) window.ResizeObserver = function(cb){ this.observe = function(){ window.addEventListener('resize', cb); window.addEventListener('orientationchange', cb); setTimeout(cb, 50); setTimeout(cb, 500); }; this.disconnect = function(){}; };
+  var shown = false;
+  window.addEventListener('error', function(e){
+    var m = String((e && e.message) || '');
+    if(shown || !m || /ResizeObserver|Script error/i.test(m)) return;
+    shown = true;
+    var b = document.createElement('div');
+    b.setAttribute('role','alert');
+    b.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:9999;background:#111827;color:#fff;border-radius:12px;padding:10px 12px;font:12px/1.4 sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)';
+    b.textContent = 'MD AUTO ANALYZER error: ' + m.slice(0,160) + (e.lineno ? ' (line ' + e.lineno + ')' : '') + '  ';
+    var r = document.createElement('button'); r.textContent = 'Reload'; r.style.cssText = 'margin-left:6px;padding:4px 12px;border-radius:999px;border:0;background:#2563eb;color:#fff;font-weight:700';
+    r.onclick = function(){ location.reload(); }; b.appendChild(r);
+    (document.body || document.documentElement).appendChild(b);
+  });
+})();
+</script>
 <style>
   :root{
     --bg:#f8fafc; --panel:#ffffff; --raise:#f1f5f9; --line:#e2e8f0;
@@ -96,7 +120,7 @@
   #charts{flex:1 1 0;position:relative;min-height:220px;overflow:hidden;background:#fff;contain:layout paint;overscroll-behavior:contain}
   #charts.kz{box-shadow:inset 0 2px 0 var(--blue)}
   #cv{display:block;position:absolute;left:0;top:0;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
-  #hint{position:absolute;left:50%;top:24px;transform:translateX(-50%);background:var(--ink);color:#fff;font-weight:650;padding:6px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 20px #0f172a33}
+  #hint{position:absolute;left:50%;top:24px;transform:translateX(-50%);background:var(--ink);color:#fff;font-weight:650;padding:6px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 20px #0f172a33;max-width:calc(100% - 16px);white-space:normal;text-align:center}
   .toolbar .auto{border-color:var(--blue);color:var(--blue2);white-space:nowrap;border-radius:999px;padding:3px 14px}
   .toolbar .auto[aria-pressed="true"]{background:var(--blue);color:#fff}
   #pngBtn{border-color:var(--line);border-radius:999px;color:var(--ink)}
@@ -461,16 +485,23 @@
   #topbar .scroller{flex:1 1 0}
   #toolsBtn{display:none!important}
   @media (max-width:900px){
-    #topbar{flex-wrap:nowrap;gap:4px}
-    #topbar .scroller{flex:1 1 0}
-    #timeframes button{flex:0 0 auto}
-    .pairsel{min-height:40px;max-width:112px;font-size:14px!important;padding:2px 4px}
+    /* phones: row 1 = pair, fullscreen, session; row 2 = every timeframe visible (no sideways scrolling) */
+    #topbar{flex-wrap:wrap;gap:4px 4px}
+    #topbar .pairsel{order:1}
+    #topbar #fsBtn{order:2;margin-left:auto}
+    #topbar .sess{order:3}
+    #topbar .scroller{order:4;flex:1 1 100%;overflow-x:auto}
+    #timeframes button{flex:1 1 0;min-width:0;padding:3px 2px}
+    .pairsel{min-height:40px;max-width:130px;font-size:16px!important;padding:2px 4px}
     .vtools{width:46px;padding:4px 2px}
     .vtools button{min-height:44px;font-size:9.5px}
     .vtools button i{font-size:17px}
   }
   @media (max-width:900px) and (min-height:501px){
-    .cbody{flex:0 0 auto;height:clamp(320px,56vh,720px);height:clamp(320px,58svh,760px)}
+    /* the chart fills the screen between the top bars and the tab bar. svh = small viewport height, so it never
+       resizes when the browser toolbar or keyboard moves. 240px = header + two toolbar rows + clock line + tab bar */
+    .cbody{flex:0 0 auto;height:clamp(300px,calc(100vh - 240px),900px);
+      height:clamp(300px,calc(100svh - 240px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),900px)}
     #chartArea.max .cbody{flex:1 1 0;height:auto}
   }
   @media (max-height:500px) and (orientation:landscape){
@@ -478,6 +509,16 @@
     .vtools button{min-height:34px} .vtools button span{display:none}
     .pairsel{min-height:34px}
   }
+  /* ---- Auto Analyze result chip on the chart (phones keep the Analyze sheet closed) ---- */
+  #anaChip{display:none;position:absolute;left:8px;bottom:28px;z-index:5;max-width:calc(100% - 90px);min-height:34px;padding:6px 14px;border-radius:999px;
+    background:var(--ink);color:#fff;border:0;font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 18px #0f172a40}
+  #anaChip.up{background:var(--blue)}
+  #anaChip:hover{background:var(--blue2)}
+  @media (max-width:900px){ #anaChip{display:block} #anaChip[hidden]{display:none} }
+  #cv{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  /* older browsers without the "inset" shorthand */
+  .modal,.checkin,#chartMsg{top:0;right:0;bottom:0;left:0}
+  #chartArea.max{top:0;right:0;bottom:0;left:0}
 </style>
 </head>
 <body class="panel-closed">
@@ -523,7 +564,7 @@
         <button id="emaBtn" aria-pressed="false" title="EMA 20 / 50"><i>∿</i><span>EMA</span></button>
         <button id="liveBtn" title="Jump to latest candle"><i>⇥</i><span>Latest</span></button>
       </div>
-      <div id="charts"><canvas id="cv" aria-label="Candlestick chart"></canvas><div id="hint" hidden></div><div id="chartMsg"></div></div>
+      <div id="charts"><canvas id="cv" aria-label="Candlestick chart"></canvas><div id="hint" hidden></div><button id="anaChip" type="button" hidden aria-label="Open analysis details"></button><div id="chartMsg"></div></div>
     </div>
     <div class="credit"><span hidden><i class="dot" id="feedDot"></i> <span id="feedText">Connecting…</span> · price may differ from your broker</span><div class="clock"><div id="clockUtc"></div><div id="clockLocal"></div></div></div>
   </section>
@@ -1007,7 +1048,7 @@ async function toggleFullscreen(){
   closeMobilePanel();
   setMax(true);                                   // CSS fallback, works on iPhone
   const request = area.requestFullscreen || area.webkitRequestFullscreen;
-  try{ await request?.call(area); }catch{ /* stay with CSS fallback */ }
+  try{ if(request) await request.call(area); }catch(e){ /* stay with CSS fallback */ }
 }
 function exitFullscreen(){
   if(fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -1082,7 +1123,7 @@ const CENTRES = [
 ];
 const formatters = {};
 function partsIn(date, zone){
-  formatters[zone] ||= new Intl.DateTimeFormat('en-US', {timeZone:zone, hourCycle:'h23',
+  formatters[zone] = formatters[zone] || new Intl.DateTimeFormat('en-US', {timeZone:zone, hourCycle:'h23',
     year:'numeric', month:'numeric', day:'numeric', hour:'numeric', minute:'numeric', weekday:'short'});
   const p = {};
   formatters[zone].formatToParts(date).forEach(x => p[x.type] = x.type === 'weekday' ? x.value : +x.value);
@@ -1142,7 +1183,7 @@ function renderSessions(){
 
   /* live-session dropdown: only sessions running right now, Sri Lanka + US (New York) time */
   const usAbbr = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',timeZoneName:'short'})
-    .formatToParts(now).find(p => p.type === 'timeZoneName')?.value || 'ET';
+    .formatToParts(now).filter(p => p.type === 'timeZoneName').map(p => p.value)[0] || 'ET';
   const liveS = states.filter(s => s.live);
   $('sessDot').className = 'dot' + (liveS.length ? ' on' : '');
   $('sessLbl').textContent = liveS.length ? liveS.map(s => s.name).join(' + ') : 'No session';
@@ -1365,7 +1406,7 @@ $('importFile').onchange = async e => {
     const data = JSON.parse(await file.text());
     if(!Array.isArray(data)) throw new Error();
     const clean = data.filter(n => n && typeof n === 'object').map(n => ({
-      ...Object.fromEntries(FIELDS.map(k => [k, String(n[k] ?? '')])),
+      ...Object.fromEntries(FIELDS.map(k => [k, String(n[k] == null ? '' : n[k])])),
       id: String(n.id || newId()), updated: Number(n.updated) || Date.now()
     }));
     const byId = new Map([...getNotes(), ...clean].map(n => [n.id, n]));
@@ -1404,7 +1445,12 @@ const SOURCES = {
       return j.result[key].map(r => ({t:r[0]*1000, o:+r[1], h:+r[2], l:+r[3], c:+r[4]}));
     }}
 };
-const ORDER = ['xau','bybit','okx','paxg','kraken'];
+const GATE_TF = {'1m':'1m','5m':'5m','15m':'15m','1h':'1h','4h':'4h','1d':'1d','1w':'7d'};
+/* Extra fallback feed (Gate.io spot). Rows: [time s, quote vol, close, high, low, open, ...] */
+SOURCES.gate = {label:'XAUT/USDT · Gate.io', name:'Gate.io', hist:true,
+  url:(i,n,e) => `https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=${SYM('gate')}&interval=${GATE_TF[i]}&limit=${Math.min(n,1000)}${e ? '&to='+Math.floor(e/1000) : ''}`,
+  parse:j => { if(!Array.isArray(j)) throw new Error(j.message || 'bad reply'); return j.map(r => ({t:+r[0]*1000, o:+r[5], h:+r[3], l:+r[4], c:+r[2]})); }};
+const ORDER = ['xau','bybit','okx','paxg','kraken','gate'];
 const prefs = Object.assign({frame:'15m', source:'auto', offset:0, pair:'XAUUSD', key:'', offs:{}, guard:true, autoPng:false, favs:['XAUUSD','EURUSD','GBPUSD','USDJPY'], auto:false, swing:3, ema:false,
   show:{structure:true, ob:true, fvg:true, liq:true, sr:true}}, store.get('prefs', {}));
 if(prefs.source !== 'auto' && !SOURCES[prefs.source]) prefs.source = 'auto';
@@ -1468,31 +1514,45 @@ function focusSignal(){
   const visible = plotW()/view.bar;
   view.end = Math.min(endI + 12, k - 8 + visible); clampView();
 }
+let loadRetry = 0;
 async function loadChart(){
   const mine = ++gen, interval = prefs.frame;
   candles = []; result = null; activeSource = null; failStreak = 0; draw(); renderAnalysis(); paintFeed();
   message('Loading live '+PAIR[1]+' candles…');
   const list = pairOrder();
   if(!list.length){ message(PAIR[1]+' needs a data key.', null, 'No free keyless feed covers this pair. Add a free Twelve Data API key (Analyze → Data) to load it.'); paintFeed(); return; }
-  // ask every source at once, then take the best one that answered
-  const jobs = list.map(src => klines(src, interval, 1000).then(rows => ({src, rows}), error => ({src, error})));
-  const fails = [];
-  for(const job of jobs){
-    const r = await job;
-    if(mine !== gen) return;
-    if(r.rows){
-      candles = r.rows; activeSource = r.src; lastOk = Date.now();
-      await backfillSignal(mine); if(mine !== gen) return;
-      resetView(); message(''); replayTrade(); applySigPending(); runAnalysis(); focusSignal(); paintFeed(); draw();
-      calibrate(true);
-      if(PID === 'XAUUSD' && !prefs.key && !keyHinted){ keyHinted = true; toast('For true XAU/USD spot, add a free Twelve Data key in Analyze → Data.', 6000); }
-      return;
-    }
-    fails.push(SOURCES[r.src].name+': '+r.error.message);
+  // ask every source at once. The first one that answers wins; a higher-priority source only gets a short grace period
+  const results = new Array(list.length);
+  const jobs = list.map((src,i) => klines(src, interval, 1000).then(rows => ({src, rows}), error => ({src, error})));
+  await new Promise(resolve => {
+    let left = list.length, timer = 0, settled = false;
+    const done = () => { if(settled) return; settled = true; clearTimeout(timer); resolve(); };
+    const check = () => {
+      if(settled) return;
+      const ok = results.findIndex(r => r && r.rows);
+      if(ok >= 0){
+        let waiting = false; for(let i = 0; i < ok; i++) if(!results[i]) waiting = true;
+        if(!waiting) return done();
+        if(!timer) timer = setTimeout(done, 1500);
+      }else if(left === 0) done();
+    };
+    jobs.forEach((j,i) => j.then(r => { results[i] = r; left--; check(); }));
+  });
+  if(mine !== gen) return;
+  const win = results.find(r => r && r.rows);
+  if(win){
+    candles = win.rows; activeSource = win.src; lastOk = Date.now(); loadRetry = 0;
+    await backfillSignal(mine); if(mine !== gen) return;
+    resetView(); message(''); replayTrade(); applySigPending(); runAnalysis(); focusSignal(); paintFeed(); draw();
+    calibrate(true);
+    if(PID === 'XAUUSD' && !prefs.key && !keyHinted){ keyHinted = true; toast('For true XAU/USD spot, add a free Twelve Data key in Analyze → Data.', 6000); }
+    return;
   }
+  const fails = results.filter(r => r && r.error).map(r => SOURCES[r.src].name+': '+r.error.message);
   paintFeed();
-  message('Could not load live '+PAIR[1]+' prices.', loadChart,
-    fails.join('  ·  ') + '. "Failed to fetch" usually means the site is blocked on your network. Try another network or a VPN.');
+  message('Could not load live '+PAIR[1]+' prices.', () => { loadRetry = 0; loadChart(); },
+    fails.join('  ·  ') + '. "Failed to fetch" usually means the site is blocked on your network. Try another network (Wi-Fi / mobile data) or a VPN. Retrying automatically…');
+  if(loadRetry < 4){ loadRetry++; setTimeout(() => { if(mine === gen && !candles.length) loadChart(); }, 5000); }
 }
 let calAt = 0, calBusy = false, keyHinted = false;
 /* Live candles come from a gold-token feed that sits a few dollars off spot. With a Twelve Data key we read true
@@ -1842,7 +1902,7 @@ window.addEventListener('orientationchange', refit);
 
 /* ---- mouse and touch ---- */
 const pointers = new Map();
-let drag = null;
+let drag = null, tapStart = null, lastTap = null;
 const pos = e => { const r = cv.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; };
 const zoomTime = (factor, x) => {
   const i = iAt(x), bar = Math.min(60, Math.max(1.2, view.bar*factor));
@@ -1865,6 +1925,7 @@ cv.addEventListener('pointerdown', e => {
     return;
   }
   drag = {x:p.x, y:p.y, end:view.end, shift:view.shift, zoom:view.zoom, axis:p.x > plotW()};
+  tapStart = e.pointerType === 'touch' ? {t:Date.now(), x:p.x, y:p.y} : null;
   draw();
 });
 cv.addEventListener('pointermove', e => {
@@ -1896,6 +1957,12 @@ const release = e => {
     pending.b = point(p); addDrawing(pending);
   }
   if(drag && drag.drawing) pending = null;
+  if(e.type === 'pointerup' && tapStart && !pointers.size && Date.now()-tapStart.t < 300 && Math.hypot(p.x-tapStart.x, p.y-tapStart.y) < 10){
+    const now = Date.now();
+    if(lastTap && now-lastTap.t < 350 && Math.hypot(p.x-lastTap.x, p.y-lastTap.y) < 30){ lastTap = null; if(candles.length) resetView(); }
+    else lastTap = {t:now, x:p.x, y:p.y};
+  }
+  tapStart = null;
   if(!pointers.size) drag = null;
   if(e.pointerType !== 'mouse') cross = null;
   draw();
@@ -1945,7 +2012,17 @@ function lvRR(l){
   const risk = Math.abs(l.entry - l.stop);
   return {dir:side.dir, rr1:Math.abs(l.tp1 - l.entry)/risk, rr2:l.tp2 > 0 ? Math.abs(l.tp2 - l.entry)/risk : 0};
 }
+function paintChip(){
+  const chip = $('anaChip'); if(!chip) return;
+  if(!prefs.auto || !result){ chip.hidden = true; return; }
+  const r = result, i = r.idea;
+  chip.className = r.trend > 0 ? 'up' : r.trend < 0 ? 'dn' : '';
+  chip.textContent = (r.trend > 0 ? '▲ Bullish' : r.trend < 0 ? '▼ Bearish' : 'Structure unclear') + (i ? ' · ' + (i.dir > 0 ? 'BUY' : 'SELL') + ' idea ›' : ' · no setup ›');
+  chip.hidden = false;
+}
+$('anaChip').onclick = () => { showTab('analysis'); setPanel(true); };
 function renderAnalysis(){
+  paintChip();
   const box = $('analysisOut');
   if(!prefs.auto){ box.replaceChildren(el('p','muted','Turn Auto Analyze on to mark structure, zones and levels.')); return; }
   if(!result){ box.replaceChildren(el('p','muted','Waiting for price data…')); return; }
@@ -2144,8 +2221,8 @@ const PAIRS = [...mk('Metals','XAUUSD XAGUSD'),
   ...mkc(CRYPTO),
   ...mk('Forex Majors','EURUSD GBPUSD USDJPY USDCHF AUDUSD USDCAD NZDUSD'),
   ...mk('Forex Crosses','EURJPY GBPJPY EURGBP AUDJPY CADJPY CHFJPY EURAUD GBPAUD EURCAD GBPCAD AUDNZD')];
-const GOLD = {xau:'XAUUSDT', bybit:'XAUTUSDT', okx:'XAUT-USDT', paxg:'PAXGUSDT', kraken:'PAXGUSD'};
-const cryptoMap = c => { const m = {xau:c+'USDT', bybit:c+'USDT', okx:c+'-USDT', paxg:c+'USDT'}; if(KRCRYPTO.has(c)) m.kraken = (c === 'BTC' ? 'XBT' : c)+'USD'; return m; };
+const GOLD = {xau:'XAUUSDT', bybit:'XAUTUSDT', okx:'XAUT-USDT', paxg:'PAXGUSDT', kraken:'PAXGUSD', gate:'XAUT_USDT'};
+const cryptoMap = c => { const m = {xau:c+'USDT', bybit:c+'USDT', okx:c+'-USDT', paxg:c+'USDT', gate:c+'_USDT'}; if(KRCRYPTO.has(c)) m.kraken = (c === 'BTC' ? 'XBT' : c)+'USD'; return m; };
 const KRFX = new Set(['EURUSD','GBPUSD','USDJPY','USDCHF','AUDUSD','USDCAD']);   // Kraken lists these FX pairs
 let PAIR = PAIRS[0], tdLast = 0;
 const dpOf = id => isCrypto(id) ? CRYPTO_DP[id.slice(0,-3)] : id.includes('JPY') ? 3 : id === 'XAGUSD' ? 3 : id === 'XAUUSD' || id === 'BTCUSD' ? 2 : 5;
@@ -2166,7 +2243,7 @@ function pairOrder(all){
   return all || prefs.source === 'auto' || !ks.includes(prefs.source) ? ks : [prefs.source];
 }
 function paintSources(){
-  const names = {td:'Twelve Data (true spot, key)', xau:'Binance Futures', bybit:'Bybit', okx:'OKX', paxg:'Binance spot', kraken:'Kraken'};
+  const names = {td:'Twelve Data (true spot, key)', xau:'Binance Futures', bybit:'Bybit', okx:'OKX', paxg:'Binance spot', kraken:'Kraken', gate:'Gate.io'};
   const ks = pairOrder(true), s = $('source');
   if(prefs.source !== 'auto' && !ks.includes(prefs.source)) prefs.source = 'auto';
   s.replaceChildren(new Option('Auto','auto'), ...ks.map(k => new Option(SYM(k)+' · '+names[k], k)));
@@ -3149,15 +3226,17 @@ $('bellBtn').onclick = () => { if(!user) return; renderNotifs(); openM('m-notif'
 $('notifAll').onclick = () => markRead(notifDocs.filter(notifMatches));
 
 function runAuto(){
+  if(candles.length < 50){ toast('Chart data has not loaded yet. Your credit was not used.', 5000); return; }
   if(!spendCredit()){ toast('Your free analysis is used up. Upgrade to VIP for unlimited analysis.', 5000); openAcct(); return; }
   setAuto(true); showTab('analysis');
   if(!overlay.matches) setPanel(true);
-  else { hint('Auto Analyze ON · open Analyze for the idea'); setTimeout(() => hint(''), 2800); }
+  else { hint('Auto Analyze ON · tap the result chip for details'); setTimeout(() => hint(''), 2500); }
   if(prefs.autoPng) setTimeout(exportPng, 600);
 }
 function requestAuto(){
   if(prefs.auto){ setAuto(false); return; }
   if(!user){ pendingAuto = true; openAuth('Log in or sign up to use Auto Analyze'); return; }
+  if(candles.length < 50){ toast(candles.length ? 'Not enough candles yet. Try a longer history or another timeframe.' : 'Chart data has not loaded yet. Wait for the chart, then try again. Your credit was not used.', 5000); return; }
   runAuto();
 }
 
