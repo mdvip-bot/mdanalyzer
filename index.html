@@ -1187,13 +1187,12 @@ function tradeSide(entry, stop, tp1, tp2, tp3){
   if(tp3 > 0 && (tp3-(tp2 > 0 ? tp2 : tp1))*dir <= 0) return {error:`TP3 must be further than TP2.`};
   return {dir};
 }
-const ENTRY_BUF_PIPS = 3;   // XAUUSD: 3 pips = $0.30
-/* Advance a trade's status with one price range. Stop wins if both could have been hit. */
+/* The entry is a LEVEL (order block edge, support, resistance, QM ...). The moment a candle's wick (high / low) touches that
+   price, the trade opens and runs from there - no extra pips past the level are needed. */
 function stepTrade(t, high, low, ct){
   if(t.status === 'pending'){
-    // the entry counts as filled only if price goes ENTRY_BUF_PIPS past it (covers broker spread); a near touch is not a fill
-    const buf = pipOf(PID) * ENTRY_BUF_PIPS;
-    if(!(t.fromAbove ? low <= t.entry - buf : high >= t.entry + buf)){
+    // filled as soon as the price range reaches the entry: a wick touch is enough
+    if(!(t.fromAbove ? low <= t.entry : high >= t.entry)){
       // price ran to TP1 without ever touching the entry: the entry is missed and the signal is closed
       if(t.dir > 0 ? high >= t.tp1 : low <= t.tp1){ t.status = 'missed'; return true; }
       return false;
