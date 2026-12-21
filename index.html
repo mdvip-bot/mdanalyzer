@@ -275,12 +275,14 @@
   .checkin form{display:flex;flex-direction:column;gap:12px}
   .checkin fieldset{border:0;min-width:0}
   .checkin legend{font-size:11.5px;color:var(--muted);margin-bottom:4px}
-  .pnlsel{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pnlsel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .pnlsel label{position:relative;cursor:pointer}
   .pnlsel input{position:absolute;opacity:0;width:1px;height:1px}
   .pnlsel span{display:grid;place-items:center;min-height:44px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--ink);font-size:13px;font-weight:700}
   .pnlsel input[value="Profit"]:checked+span{background:var(--blue);border-color:var(--blue);color:#fff}
   .pnlsel input[value="Loss"]:checked+span{background:var(--ink);border-color:var(--ink);color:#fff}
+  .pnlsel input[value="Not Traded"]:checked+span{background:var(--muted);border-color:var(--muted);color:#fff}
+  .checkin input:disabled{background:var(--raise);color:var(--muted)}
   .pnlsel input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
   .checkin [aria-invalid="true"]{border-color:#dc2626}
   #ciErr{color:#b91c1c;font-weight:600} #ciErr:empty{display:none}
@@ -790,7 +792,7 @@
   <div id="tgCard" hidden>
     <p class="muted small">Get a Telegram message when price touches a Level line you drew on the chart. Works while this page is open, for the pair on your chart. Only members of our Telegram group can use it.</p>
     <ol class="tgsteps small">
-      <li>Join our group: <a class="btn" id="tgJoin" href="https://t.me/mdautoanalyzer" target="_blank" rel="noopener">Join group</a></li>
+      <li>Join our group: <a class="btn" id="tgJoin" href="https://t.me/+8FG3TkkL93FkNjll" target="_blank" rel="noopener">Join group</a></li>
       <li>Open our bot and press <b>Start</b>: <a class="btn" id="tgBotLink" href="#" target="_blank" rel="noopener">Open bot</a></li>
       <li>Send /start to <b>@userinfobot</b> to see your numeric Telegram ID, then enter it below.</li>
     </ol>
@@ -857,10 +859,11 @@
       <div class="pnlsel">
         <label><input type="radio" name="result" value="Profit"><span>▲ Profit</span></label>
         <label><input type="radio" name="result" value="Loss"><span>▼ Loss</span></label>
+        <label><input type="radio" name="result" value="Not Traded"><span>— Not traded</span></label>
       </div>
     </fieldset>
     <label>How much was it yesterday? ($)<input name="amount" inputmode="decimal" autocomplete="off" placeholder="e.g. 125.50"></label>
-    <p class="muted small">Enter the amount without a + or − sign. No trades yesterday? Pick either option and enter 0.</p>
+    <p class="muted small">Enter the amount without a + or − sign. No trades yesterday? Just pick Not traded.</p>
     <p class="small" id="ciErr" role="alert"></p>
     <button class="btn primary" id="ciGo" >Submit check-in</button>
     <button class="btn" id="ciCancel" type="button" hidden>Cancel</button>
@@ -1108,7 +1111,7 @@ function tradeSide(entry, stop, tp1, tp2, tp3){
   return {dir};
 }
 /* Advance a trade's status with one price range. Stop wins if both could have been hit. */
-function stepTrade(t, high, low){
+function stepTrade(t, high, low, ct){
   if(t.status === 'pending'){
     if(!(t.fromAbove ? low <= t.entry : high >= t.entry)) return false;
     t.status = 'active';
@@ -1116,19 +1119,26 @@ function stepTrade(t, high, low){
     return true;
   }
   if(t.status !== 'active' && t.status !== 'tp1' && t.status !== 'tp2') return false;
-  const before = t.status, cur = t.status === 'tp2' ? 2 : t.status === 'tp1' ? 1 : 0;
+  const before = t.status, beBefore = !!t.be, cur = t.status === 'tp2' ? 2 : t.status === 'tp1' ? 1 : 0;
+  // Break-even: once price has run BE_PIPS in profit the stop is treated as moved to ENTRY. It only counts from the NEXT candle (a candle's high/low have no order).
+  const beOn = !!t.be && (ct === undefined || ct > (t.beT || 0));
   const reach = p => t.dir > 0 ? high >= p : low <= p;
-  const stopped = t.dir > 0 ? low <= t.stop : high >= t.stop;
+  const stopP = beOn ? t.entry : t.stop;
+  const stopped = t.dir > 0 ? low <= stopP : high >= stopP;
   const count = t.tp3 ? 3 : t.tp2 ? 2 : 1;
   let hit = 0;                                         // highest target touched by this price range
   if(reach(t.tp1)) hit = 1;
   if(t.tp2 && reach(t.tp2)) hit = 2;
   if(t.tp3 && reach(t.tp3)) hit = 3;
-  if(cur === 0 && stopped) t.status = 'sl';            // stop wins if both could have been hit
+  if(cur === 0 && stopped) t.status = beOn ? 'be' : 'sl';            // stop wins if both could have been hit
   else if(hit === count) t.status = count === 3 ? 'tp3' : count === 2 ? 'tp2' : 'tp';
   else if(hit > cur) t.status = 'tp' + hit;
-  else if(cur > 0 && hit < cur && stopped) t.status = 'tp' + cur + 'sl';
-  return t.status !== before;
+  else if(cur > 0 && hit < cur && stopped) t.status = 'tp' + cur + (beOn ? 'be' : 'sl');
+  if(!t.be && !isFinal(t) && ['active','tp1','tp2'].includes(t.status)){
+    const fav = (t.dir > 0 ? high - t.entry : t.entry - low) / (t.pip || pipOf(PID));
+    if(fav >= BE_PIPS){ t.be = true; t.beT = ct === undefined ? 0 : ct; }
+  }
+  return t.status !== before || !!t.be !== beBefore;
 }
 
 /* ================= Fullscreen ================= */
@@ -2010,7 +2020,7 @@ function paintTrade(pw){
   const rr = p => (Math.abs(p-t.entry)/Math.abs(t.entry-t.stop)).toFixed(1)+'R';
   const rows = [
     {p:t.stop,  c:'#111827', txt:`SL ${t.stop.toFixed(DP)}`},
-    {p:t.entry, c:'#2563eb', txt:`ENTRY ${t.entry.toFixed(DP)}`},
+    {p:t.entry, c:'#2563eb', txt:`${['be','tp1be','tp2be'].includes(t.status) ? 'BE HIT' : 'ENTRY'} ${t.entry.toFixed(DP)}${t.be && !isFinal(t) ? ' · BE' : ''}`},
     {p:t.tp1,   c:'#2563eb', txt:`TP1 ${rr(t.tp1)}`},
     t.tp2 && {p:t.tp2, c:'#2563eb', txt:`TP2 ${rr(t.tp2)}`},
     t.tp3 && {p:t.tp3, c:'#2563eb', txt:`TP3 ${rr(t.tp3)}`}].filter(Boolean);
@@ -2159,6 +2169,7 @@ function runAnalysis(){
     // closed candles only: everything before candle k, exactly what the analyzer could see at signal time
     result = analyze(candles.slice(0,k), +prefs.swing, candles[k].o, analysisOpts(candles[k].t));
     if(!anaMiss && k < candles.length - 1){ result.cut = k; result.cutT = candles[k].t; }
+    if(sharedSig && sharedSig.pid === PID && autoLive(sharedSig)) result.idea = {dir:sharedSig.dir, entry:sharedSig.entry, stop:sharedSig.stop, tp1:sharedSig.tp1, tp2:sharedSig.tp2, kind:sharedSig.kind || 'zone', locked:true, mode:'rr'};
   }
   renderAnalysis(); draw();
 }
@@ -2218,7 +2229,7 @@ function renderAnalysis(){
     const i = r.idea;
     if(!lv || !lvEdited) lv = {entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, tp3:0};
     idea.append(el('b', i.dir>0?'up':'down', (i.dir>0?'BUY':'SELL')+' idea · pullback to '+i.kind),
-      el('p','muted small','Edit any level. The chart and reward : risk update instantly.'), ...ideaInfo(i));
+      el('p','muted small', i.locked ? '🔒 Shared signal: every member sees these same levels. A new signal is generated only after this one hits TP, SL or BE.' : 'Edit any level. The chart and reward : risk update instantly.'), ...ideaInfo(i));
     const grid = el('div','grid'), rrBox = el('div','rrbox');
     const paintRR = () => {
       const q = lvRR(lv);
@@ -2263,14 +2274,14 @@ function placeTradeNow(at){
     for(let i = n-1; i >= 0; i--) if(candles[i].t <= at){ k = i; break; }
   }
   const ref = candles[Math.max(0, k)];
-  trade = {entry, stop, tp1, tp2, tp3, dir:side.dir, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending'};
-  if(k >= 0){ stepTrade(trade, ref.c, ref.c); markEnd(ref); }
-  for(let i = k+1; i < n && !isFinal(trade); i++){ if(stepTrade(trade, candles[i].h, candles[i].l)) markEnd(candles[i]); }
+  trade = {entry, stop, tp1, tp2, tp3, dir:side.dir, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending', pip:pipOf(PID)};
+  if(k >= 0){ stepTrade(trade, ref.c, ref.c, ref.t); markEnd(ref); }
+  for(let i = k+1; i < n && !isFinal(trade); i++){ if(stepTrade(trade, candles[i].h, candles[i].l, candles[i].t)) markEnd(candles[i]); }
   if(at > 0 && k < 0) toast('This signal is older than the candles this feed can load. Replay starts from the oldest loaded candle.', 6000);
-  store.set('trade', trade); renderTrade(); draw();
+  store.set('trade', trade); renderTrade(); draw(); pushAutoStatus();
 }
 /* a trade is over when the stop or its last target was hit ('tp2' is only the last target when there is no TP3) */
-function isFinal(t){ return ['sl','tp','tp3','tp1sl','tp2sl'].includes(t.status) || (t.status === 'tp2' && !t.tp3); }
+function isFinal(t){ return ['sl','tp','tp3','tp1sl','tp2sl','be','tp1be','tp2be'].includes(t.status) || (t.status === 'tp2' && !t.tp3); }
 /* Pip size per pair (XAUUSD: 1 pip = $0.10, same as the Risk tab default) */
 const pipOf = id => id === 'XAUUSD' ? 0.1 : id === 'XAGUSD' ? 0.01 : id === 'BTCUSD' ? 1 : isCrypto(id) ? Math.pow(10, -(CRYPTO_DP[id.slice(0,-3)] - 1)) : id.includes('JPY') ? 0.01 : 0.0001;
 /* Running pips from ENTRY. null until the entry price has been touched.
@@ -2278,7 +2289,8 @@ const pipOf = id => id === 'XAUUSD' ? 0.1 : id === 'XAGUSD' ? 0.01 : id === 'BTC
 function tradePips(t){
   if(!t || !candles.length || t.status === 'pending') return null;
   let price, live = false;
-  if(t.status === 'sl' || t.status === 'tp1sl' || t.status === 'tp2sl') price = t.stop;
+  if(['be','tp1be','tp2be'].includes(t.status)) price = t.entry;
+  else if(t.status === 'sl' || t.status === 'tp1sl' || t.status === 'tp2sl') price = t.stop;
   else if(isFinal(t)) price = t.tp3 || t.tp2 || t.tp1;
   else { price = candles[candles.length-1].c; live = true; }
   return {pips:(price - t.entry) * t.dir / pipOf(PID), price, live};
@@ -2296,16 +2308,19 @@ function liveTrade(){
   const c = candles[candles.length-1];
   // a candle that opened after the trade was placed counts with its full high / low, so no wick is missed
   const ranged = c.t > trade.placed;
-  if(stepTrade(trade, ranged ? c.h : c.c, ranged ? c.l : c.c)){
+  const prevSt = trade.status;
+  if(stepTrade(trade, ranged ? c.h : c.c, ranged ? c.l : c.c, c.t)){
     markEnd(c); store.set('trade', trade); renderTrade();
-    if(['tp','tp1','tp2','tp3'].includes(trade.status)){   // live TP hit on the chart
+    if(trade.status !== prevSt && ['tp','tp1','tp2','tp3'].includes(trade.status)){   // live TP hit on the chart
       toast(statusText(trade), 6000);
-      tpSound(loadedSigId || 'chart'+trade.placed, trade.status === 'tp' ? 'tp1' : trade.status);
-      if(!loadedSigId) signalEvent(trade.status, chartSig(), 'chart'+trade.placed+':'+trade.status, true);
+      tpSound(ownEv() ? 'chart'+trade.placed : loadedSigId, trade.status === 'tp' ? 'tp1' : trade.status);
+      if(ownEv()) signalEvent(trade.status, chartSig(), 'chart'+trade.placed+':'+trade.status, true);
     }
-    if(!loadedSigId && ['sl','tp1sl','tp2sl'].includes(trade.status)) signalEvent('sl', chartSig(), 'chart'+trade.placed+':sl');
+    if(trade.status !== prevSt && ownEv() && ['sl','tp1sl','tp2sl'].includes(trade.status)) signalEvent('sl', chartSig(), 'chart'+trade.placed+':sl');
+    if(trade.status !== prevSt && ownEv() && ['be','tp1be','tp2be'].includes(trade.status)) signalEvent('behit', chartSig(), 'chart'+trade.placed+':behit');
+    pushAutoStatus();
   }
-  if(!loadedSigId && trade.status === 'active' && !trade.beSent){   // +30 pips in profit: move the stop loss to break-even
+  if(ownEv() && trade.status === 'active' && !trade.beSent){   // +30 pips in profit: move the stop loss to break-even
     const lp = tradePips(trade);
     if(lp && lp.pips >= BE_PIPS){ trade.beSent = true; store.set('trade', trade); signalEvent('be', chartSig(), 'chart'+trade.placed+':be'); }
   }
@@ -2313,13 +2328,14 @@ function liveTrade(){
 function replayTrade(){   // catch up on candles that opened while the page was closed
   if(!trade) return;
   let changed = false;
-  for(const c of candles) if(c.t > trade.placed && stepTrade(trade, c.h, c.l)){ markEnd(c); changed = true; }
+  for(const c of candles) if(c.t > trade.placed && stepTrade(trade, c.h, c.l, c.t)){ markEnd(c); changed = true; }
   if(changed) store.set('trade', trade);
-  liveTrade(); renderTrade();
+  liveTrade(); renderTrade(); pushAutoStatus();
 }
 const STATUS = {pending:'Waiting for entry', active:'Entry hit · trade running', tp1:'TP1 hit · running to TP2',
-  tp:'Take profit hit ✔', tp2:'TP2 hit ✔', tp3:'TP3 hit ✔', sl:'Stop loss hit ✖', tp1sl:'TP1 hit, then stop', tp2sl:'TP2 hit, then stop'};
-const statusText = t => t.status === 'tp2' && t.tp3 ? 'TP2 hit · running to TP3' : STATUS[t.status];
+  tp:'Take profit hit ✔', tp2:'TP2 hit ✔', tp3:'TP3 hit ✔', sl:'Stop loss hit ✖', tp1sl:'TP1 hit, then stop', tp2sl:'TP2 hit, then stop',
+  be:'BE hit ⚖ (closed at entry)', tp1be:'TP1 hit, then BE hit', tp2be:'TP2 hit, then BE hit'};
+const statusText = t => (t.status === 'tp2' && t.tp3 ? 'TP2 hit · running to TP3' : STATUS[t.status]) + (t.be && !isFinal(t) ? ' · SL moved to BE' : '') + (['be','tp1be','tp2be'].includes(t.status) ? ' @ ' + t.entry.toFixed(DP) : '');
 function renderTrade(error){
   const box = $('tradeOut');
   if(!trade){ box.replaceChildren(el('span','muted', error || 'BUY or SELL appears once Entry, SL and TP1 are filled.')); return; }
@@ -2538,7 +2554,7 @@ function setPair(id, init){
   drawings = store.get(DK(), []); if(!Array.isArray(drawings)) drawings = [];
   $('offset').value = prefs.offset; $('pairBtn').textContent = p[1]+' ▾'; $('pairSel').value = p[0];
   paintSources(); savePrefs(); renderFavs();
-  if(!init){ noteForm.elements.symbol.value = PID; saveDraft(); closeM('m-pairs'); loadChart(); renderSessions(); }
+  if(!init){ noteForm.elements.symbol.value = PID; saveDraft(); closeM('m-pairs'); sharedSig = null; startAutoWatch(); loadChart(); renderSessions(); }
 }
 function renderFavs(){
   if(!$('favbar')) return;   // watchlist row removed from the layout
@@ -2615,7 +2631,7 @@ const userRef = () => fb.Fs.doc(fbDb, 'users', user.uid);
 async function loadAcct(){
   try{
     const snap = await fb.Fs.getDoc(userRef());
-    if(snap.exists()) acctData = snap.data();
+    if(snap.exists()) acctData = fixBal(snap.data());
     else{ acctData = {uid:user.uid, name:user.name, email:user.email, credits:CRED0, used:0, log:[], isVip:false, vipStatus:'none'}; await fb.Fs.setDoc(userRef(), acctData); }
   }catch(e){
     acctData = {name:user.name, email:user.email, credits:0, used:0, log:[], noLoad:true};
@@ -2720,7 +2736,7 @@ async function onUser(u){
   }
   user = {uid:u.uid, email:u.email || '', name:u.displayName || signupName || (u.email || 'Trader').split('@')[0], provider:provId(u)};
   await loadAcct(); checkExpiry(); trackLogin(); paintAcct(); closeM('m-auth');
-  loadLocalRead(); startWatchers(); startSignals();
+  loadLocalRead(); startWatchers(); startAutoWatch(); startSignals();
   if(firstAuth){ firstAuth = false; if(wasAuto) setAuto(true); }
   else toast('Signed in as '+user.name);
   signupName = '';
@@ -2904,7 +2920,7 @@ function renderCheckin(){
   if(!c){ $('ciRows').replaceChildren(el('span','muted small','No check-in yet.')); return; }
   $('ciRows').replaceChildren(
     row('Last 7 days', signedMoney(periodNet(7)), periodNet(7) < 0 ? 'down' : 'up'),
-    row('P&L for ' + c.pnlDate, c.result + ' · ' + money(c.amount), c.result === 'Profit' ? 'up' : 'down'),
+    row('P&L for ' + c.pnlDate, c.result === 'Not Traded' ? 'Not traded' : c.result + ' · ' + money(c.amount), c.result === 'Profit' ? 'up' : c.result === 'Loss' ? 'down' : 'muted'),
     row('Checked in', c.date + (c.edited ? ' · edited' : '')));
 }
 
@@ -2920,7 +2936,8 @@ function pnlSummary(){
   const c = acctData && acctData.lastCheckin;
   if(!c) return null;
   const profit = c.result === 'Profit';
-  return {profit, status:c.result, date:c.date, week:signedMoney(periodNet(7)), month:signedMoney(periodNet(30)),
+  const none = c.result === 'Not Traded';
+  return {profit, icon:none ? '— ' : profit ? '▲ ' : '▼ ', status:none ? 'Not traded' : c.result, date:c.date, week:signedMoney(periodNet(7)), month:signedMoney(periodNet(30)),
     amount:(c.amount ? (profit ? '+' : '−') : '') + money(c.amount),
     // "Yesterday" is only true if the latest check-in was made today
     when:(c.date === dayKey() ? 'Yesterday, ' : 'On ') + c.pnlDate};
@@ -2932,7 +2949,7 @@ function renderPnl(){
   if(!d) return;
   $('pnlBal').textContent = d.week; $('pnlMonth').textContent = 'Last 30 days: ' + d.month;
   $('pnlRes').className = 'pnlres' + (d.profit ? ' profit' : '');
-  $('pnlStatus').textContent = (d.profit ? '▲ ' : '▼ ') + d.status;
+  $('pnlStatus').textContent = d.icon + d.status;
   $('pnlWhen').textContent = d.when;
   $('pnlAmt').textContent = d.amount;
 }
@@ -2963,7 +2980,7 @@ function drawPnl(d){
   if(d.profit){ x.fillStyle = blue; x.fill(); }
   else{ x.strokeStyle = ink; x.lineWidth = 1.5; x.stroke(); }
   const fg = d.profit ? '#fff' : ink;
-  text((d.profit ? '▲ ' : '▼ ') + d.status, 68, 232, 22, 800, sans, fg, 170);
+  text(d.icon + d.status, 68, 232, 22, 800, sans, fg, 170);
   text(d.when, 68, 264, 13, 500, sans, fg, 170);
   text(d.amount, 472, 246, 32, 700, mono, fg, 220, 'right');
   text('Latest check-in', 48, 334, 14, 500, sans, muted, 200);
@@ -2990,11 +3007,28 @@ $('pnlDl').onclick = async () => {
 /* Single place that decides which pop-up is on screen: balance (once, right after login), then the daily check-in / edit */
 let ciEditing = false;
 const hasBal = d => !!d && Number.isFinite(d.startBalance);
+/* A balance saved earlier may be stored as text, or with only one of the two fields: read it as already entered */
+function fixBal(d){
+  if(!d) return d;
+  const n = v => v === null || v === undefined || String(v).trim() === '' ? NaN : Number(String(v).replace(/,/g,''));
+  const start = n(d.startBalance), bal = n(d.balance);
+  if(Number.isFinite(start) || Number.isFinite(bal)){
+    d.startBalance = Number.isFinite(start) ? start : bal;
+    d.balance = Number.isFinite(bal) ? bal : start;
+  }
+  return d;
+}
 const r2m = v => Math.round(v * 100) / 100;
 const ciSigned = x => x.result === 'Loss' ? -Number(x.amount || 0) : Number(x.amount || 0);
+function syncCiAmount(){   // "Not traded" has no amount: fix it at 0 and lock the box
+  const f = $('ciForm').elements, none = f.result.value === 'Not Traded';
+  if(none) f.amount.value = '0';
+  else if(f.amount.disabled) f.amount.value = '';
+  f.amount.disabled = none;
+}
 function syncCheckin(){
   const box = $('m-checkin'), bal = $('m-bal');
-  if(user && ciUid !== user.uid){ ciUid = user.uid; ciEditing = false; $('ciForm').reset(); $('balForm').reset(); ciError(''); $('balErr').textContent = ''; }
+  if(user && ciUid !== user.uid){ ciUid = user.uid; ciEditing = false; $('ciForm').reset(); syncCiAmount(); $('balForm').reset(); ciError(''); $('balErr').textContent = ''; }
   if(!user || !checkedInToday()) ciEditing = false;
   const needBal = !!(user && acctData && !acctData.noLoad && !hasBal(acctData));
   const need = !needBal && !!(user && acctData && !$('m-acct').hidden && (ciEditing || !checkedInToday()));
@@ -3006,7 +3040,7 @@ function syncCheckin(){
     $('ciTitle').textContent = ciEditing ? 'Edit check-in' : 'Daily account check-in';
     $('ciIntro').textContent = ciEditing ? 'You can edit this entry only once.' : 'Required once a day before you can use your Account.';
     $('ciDate').textContent = dayKey();
-    $('ciYday').textContent = 'Did you make a profit or a loss on ' + day + '?';
+    $('ciYday').textContent = 'How did you do on ' + day + '?';
     $('ciGo').textContent = ciEditing ? 'Save edit' : 'Submit check-in';
     $('ciCancel').hidden = !ciEditing;
   }
@@ -3014,7 +3048,7 @@ function syncCheckin(){
   if(next === cur) return;
   ciLocked.forEach(n => n.inert = false); ciLocked = [];
   bal.hidden = next !== bal; box.hidden = next !== box;
-  if(cur === box){ $('ciForm').reset(); ciError(''); }
+  if(cur === box){ $('ciForm').reset(); syncCiAmount(); ciError(''); }
   if(next){
     ciLocked = [...document.body.children].filter(n => n !== next && !n.inert);
     ciLocked.forEach(n => n.inert = true);
@@ -3026,7 +3060,7 @@ $('ciEdit').onclick = () => {
   const c = acctData && acctData.lastCheckin;
   if(!c || c.edited || !checkedInToday()) return;
   ciEditing = true; syncCheckin();
-  $('ciForm').elements.result.value = c.result; $('ciForm').elements.amount.value = c.amount;
+  $('ciForm').elements.result.value = c.result; $('ciForm').elements.amount.value = c.amount; syncCiAmount();
 };
 $('ciCancel').onclick = () => { ciEditing = false; syncCheckin(); };
 $('balOut').onclick = () => $('signOut').click();
@@ -3040,7 +3074,7 @@ $('balForm').onsubmit = async e => {
   const uid = user.uid, ref = userRef();
   try{
     const saved = await fb.Fs.runTransaction(fbDb, async tx => {
-      const d = (await tx.get(ref)).data() || {};
+      const d = fixBal((await tx.get(ref)).data() || {});
       if(hasBal(d)) return {startBalance:d.startBalance, balance:d.balance, balanceSetAt:d.balanceSetAt};
       const upd = {startBalance:v, balance:v, balanceSetAt:Date.now()};
       tx.update(ref, upd);
@@ -3051,6 +3085,8 @@ $('balForm').onsubmit = async e => {
   }catch(x){ err('Could not save (' + (x.code || x.message) + '). Try again.'); }
   finally{ ciBusy = false; $('balGo').disabled = false; }
 };
+
+$('ciResult').addEventListener('change', () => { syncCiAmount(); ciError(''); });
 
 function ciError(text, field){
   $('ciErr').textContent = text;
@@ -3069,8 +3105,8 @@ $('ciForm').onsubmit = async e => {
   e.preventDefault();
   if(ciBusy || !user || !fb) return;
   const f = e.target.elements;
-  const result = f.result.value, amount = ciMoney(f.amount.value);
-  if(result !== 'Profit' && result !== 'Loss'){ ciError('Choose whether yesterday was Profit or Loss.'); $('ciForm').querySelector('[name=result]').focus(); return; }
+  const result = f.result.value, amount = result === 'Not Traded' ? 0 : ciMoney(f.amount.value);
+  if(!['Profit','Loss','Not Traded'].includes(result)){ ciError('Choose Profit, Loss or Not traded.'); $('ciForm').querySelector('[name=result]').focus(); return; }
   if(Number.isNaN(amount)) return ciError("Enter yesterday's amount as a number without a sign (up to 2 decimals).", f.amount);
   const editing = ciEditing, old0 = acctData.lastCheckin;
   if(editing && old0.result === result && Number(old0.amount) === amount) return ciError('Nothing changed.');
@@ -3083,7 +3119,7 @@ $('ciForm').onsubmit = async e => {
   try{
     // A transaction only succeeds once the server has the data, and never overwrites a check-in made today on another device
     const save = fb.Fs.runTransaction(fbDb, async tx => {
-      const d = (await tx.get(ref)).data() || {};
+      const d = fixBal((await tx.get(ref)).data() || {});
       const old = d.lastCheckin, today = old && old.date === entry.date;
       let upd;
       if(editing){
@@ -3123,7 +3159,10 @@ function startWatchers(){
   unsubUser = Fs.onSnapshot(userRef(), snap => {
     if(!snap.exists() || !user) return;
     const was = vipKey();
-    acctData = snap.data({serverTimestamps:'estimate'});
+    const next = fixBal(snap.data({serverTimestamps:'estimate'}));
+    // a half-loaded local copy (not yet from the server) can lack the balance: don't ask for it again
+    if(snap.metadata.fromCache && !hasBal(next) && (hasBal(acctData) || (acctData && acctData.noLoad))) return;
+    acctData = next;
     checkExpiry();
     if(!$('m-acct').hidden) renderAcct();
     syncCheckin();
@@ -3144,7 +3183,7 @@ function startWatchers(){
 }
 function stopWatchers(){
   [unsubUser, unsubNotif].forEach(f => { if(f){ try{ f(); }catch{} } });
-  unsubUser = unsubNotif = null; clearInterval(hbT); clearInterval(expT);
+  unsubUser = unsubNotif = null; clearInterval(hbT); clearInterval(expT); stopAutoWatch();
   notifDocs = []; notifFirst = true; notifErr = '';
 }
 
@@ -3208,13 +3247,14 @@ $('sndSave').onclick = () => {
 };
 
 /* ---- Signals ---- */
-const ST_LBL = {active:'Active', tp1:'TP1 Hit', tp2:'TP2 Hit', sl:'SL Hit', closed:'Closed'};
-const ST_CLS = {active:'active', tp1:'tp', tp2:'tp', sl:'sl', closed:'closed'};
+const ST_LBL = {active:'Active', tp1:'TP1 Hit', tp2:'TP2 Hit', sl:'SL Hit', be:'BE Hit', closed:'Closed'};
+const ST_CLS = {active:'active', tp1:'tp', tp2:'tp', sl:'sl', be:'closed', closed:'closed'};
 function stKey(v){
   const t = String(v || 'active').toLowerCase().replace(/[\s_-]+/g,'');
   if(/^tp2/.test(t)) return 'tp2';
   if(/^tp/.test(t)) return 'tp1';
   if(/^sl|^stop/.test(t)) return 'sl';
+  if(/^be|breakeven/.test(t)) return 'be';
   if(/clos|cancel|expire|ended|done/.test(t)) return 'closed';
   return 'active';
 }
@@ -3259,8 +3299,8 @@ function startSignals(){
       if(!sigFirst && isVipActive()) snap.docChanges().forEach(ch => {   // admin marked a signal TP1 / TP2
         if(ch.type !== 'modified' || ch.doc.metadata.hasPendingWrites) return;
         const s = sigDocs.find(x => x.id === ch.doc.id), o = prevSigs.get(ch.doc.id);
-        if(!s || !o || s.st === o.st || !(s.st === 'tp1' || s.st === 'tp2' || s.st === 'sl')) return;
-        signalEvent(s.st, s, s.id+':'+s.st);
+        if(!s || !o || s.st === o.st || !(s.st === 'tp1' || s.st === 'tp2' || s.st === 'sl' || s.st === 'be')) return;
+        signalEvent(s.st === 'be' ? 'behit' : s.st, s, s.id+':'+s.st+(s.st === 'be' ? 'hit' : ''));
       });
       sigFirst = false; renderSignals(); sigFlash.clear();
     }, e => {
@@ -3453,6 +3493,7 @@ function onSigEdits(snap, prev){
 /* ---- Signal alerts: TP hit, SL hit and "move SL to break-even" (shown in Notifications > Signals) ---- */
 const BE_PIPS = 30;   // profit in pips at which the alert to move the stop loss to break-even fires
 const EVT = {
+  behit:['Break-even hit','Price came back to entry after +' + BE_PIPS + ' pips. Trade closed at break-even.','BE'],
   tp:['Take profit hit','Your take profit was reached.','TP'],
   tp1:['TP1 hit','Take profit 1 reached. You can move your stop loss to break-even.','TP'],
   tp2:['TP2 hit','Take profit 2 reached. Target complete.','TP'],
@@ -3492,12 +3533,12 @@ function simSignal(s){
   let k = candles.length - 1;
   if(s.ms) for(let i = candles.length-1; i >= 0; i--) if(candles[i].t <= s.ms){ k = i; break; }
   const pip = pipOf(PID), ref = candles[k];
-  const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry};
-  stepTrade(t, ref.c, ref.c);
+  const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry, pip};
+  stepTrade(t, ref.c, ref.c, ref.t);
   let mfe = 0;
   for(let i = k+1; i < candles.length && !isFinal(t); i++){
     const c = candles[i], was = t.status;
-    stepTrade(t, c.h, c.l);
+    stepTrade(t, c.h, c.l, c.t);
     if(was !== 'pending') mfe = Math.max(mfe, (t.dir > 0 ? c.h - t.entry : t.entry - c.l)/pip);
   }
   return {status:t.status, mfe};
@@ -3592,13 +3633,88 @@ $('notifAll').onclick = () => {
 };
 document.querySelectorAll('#nTabs [data-nt]').forEach(b => b.onclick = () => { notifTab = b.dataset.nt; renderNotifs(); });
 
+/* ================= Shared Auto Analyze signal =================
+   One signal per pair (Firestore autoSignals/{PAIR}). The first member whose Auto Analyze finds a setup with enough
+   confirmations creates it; every other member who analyses that pair gets the SAME levels. While it is running
+   (no TP / SL / BE yet) nobody can generate a new one. A member's chart writes the final result once it is known. */
+const AUTO_MIN_CONF = 3;      // confirmations (of 5) needed before a signal is generated
+const AUTO_MAX_H = 48;        // safety: a signal that never finishes unlocks after this many hours
+var sharedSig = null, unsubAuto = null, autoPushed = '';
+function autoLive(d){ return !!d && !d.done && Date.now() - (d.createdMs || 0) < AUTO_MAX_H*36e5; }
+function isAutoSig(){ return String(loadedSigId || '').indexOf('auto:') === 0; }
+function ownEv(){ return !loadedSigId || isAutoSig(); }
+function stopAutoWatch(){ if(unsubAuto){ try{ unsubAuto(); }catch(e){} unsubAuto = null; } sharedSig = null; }
+function startAutoWatch(){
+  stopAutoWatch();
+  if(!fb || !user) return;
+  const Fs = fb.Fs, pid = PID;
+  try{
+    unsubAuto = Fs.onSnapshot(Fs.doc(fbDb, 'autoSignals', pid), snap => {
+      if(pid !== PID) return;
+      sharedSig = snap.exists() ? snap.data() : null;
+      if(prefs.auto && candles.length) runAnalysis(); else renderAnalysis();
+    }, e => { sharedSig = null; console.warn('autoSignals', e); });
+  }catch(e){ console.warn(e); }
+}
+/* Put the shared signal on this member's chart, replayed from the time it was generated */
+function applyAutoSignal(sg){
+  const lvls = {entry:sg.entry, stop:sg.stop, tp1:sg.tp1, tp2:sg.tp2};
+  if(tradeSide(lvls.entry, lvls.stop, lvls.tp1, lvls.tp2).error) return;
+  const fr = FRAMES.some(f => f[1] === sg.tf) ? sg.tf : '', frameChange = !!fr && prefs.frame !== fr;
+  if(fr){ prefs.frame = fr; savePrefs(); paintToolbar(); }
+  lvPlaced = false; pickField = null; hint('');
+  sigPending = {pid:sg.pid, trade:lvls, at:sg.createdMs};
+  fillTrade(lvls);
+  setSigLink('auto:' + sg.pid + ':' + sg.createdMs, sg.createdMs);
+  if(frameChange || histNeeded()) loadChart();
+  else { applySigPending(); runAnalysis(); focusSignal(); draw(); }
+}
+async function shareAutoSignal(){
+  if(!fb || !user || !result) return;
+  const i = result.idea, pid = PID;
+  if(!i){ toast('No confirmed setup on ' + PAIR[1] + ' right now, so no signal was generated.', 6000); return; }
+  if(!i.locked && i.score < AUTO_MIN_CONF){ toast('Only ' + i.score + ' of ' + i.conf.length + ' confirmations. A signal needs at least ' + AUTO_MIN_CONF + ', so none was generated.', 7000); return; }
+  const ref = fb.Fs.doc(fbDb, 'autoSignals', pid), now = Date.now();
+  try{
+    const out = await fb.Fs.runTransaction(fbDb, async tx => {
+      const d = (await tx.get(ref)).data();
+      if(d && autoLive(d)) return {sg:d, mine:false};
+      if(i.locked) return {sg:null};
+      const nd = {pid, pair:PAIR[1], dir:i.dir, tf:prefs.frame, entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, kind:i.kind, score:i.score, createdMs:now, by:user.uid, done:false, status:'active'};
+      tx.set(ref, nd);
+      return {sg:nd, mine:true};
+    });
+    if(pid !== PID || !out.sg) return;
+    sharedSig = out.sg;
+    applyAutoSignal(out.sg);
+    toast(out.mine ? 'Signal generated for ' + PAIR[1] + '. Every member sees this same signal until it hits TP, SL or BE.'
+      : 'A signal is already running on ' + PAIR[1] + '. Showing the same signal every member sees.', 7000);
+  }catch(e){ toast('Could not share the signal (' + (e.code || e.message) + '). Check the Firestore rules for autoSignals.', 8000); }
+}
+/* Once the chart trade of a shared signal has finished (TP / SL / BE), tell everyone: this unlocks the next signal */
+async function pushAutoStatus(){
+  try{
+    if(!fb || !user || !trade || !isAutoSig() || !isFinal(trade)) return;
+    const parts = loadedSigId.split(':'), pid = parts[1], ms = +parts[2], key = loadedSigId + ':' + trade.status;
+    if(autoPushed === key) return;
+    autoPushed = key;
+    const ref = fb.Fs.doc(fbDb, 'autoSignals', pid), st = trade.status;
+    await fb.Fs.runTransaction(fbDb, async tx => {
+      const d = (await tx.get(ref)).data();
+      if(!d || d.createdMs !== ms || d.done) return;
+      tx.update(ref, {done:true, status:st, doneAt:Date.now()});
+    });
+  }catch(e){ autoPushed = ''; console.warn('autoSignal status', e); }
+}
+
 function runAuto(){
   if(candles.length < 50){ toast('Chart data has not loaded yet. Your credit was not used.', 5000); return; }
   if(!spendCredit()){ toast('Your free analysis is used up. Upgrade to VIP for unlimited analysis.', 5000); openAcct(); return; }
   setAuto(true); showTab('analysis');
   if(!overlay.matches) setPanel(true);
   else { hint('Auto Analyze ON · tap the result chip for details'); setTimeout(() => hint(''), 2500); }
-  if(prefs.autoPng) setTimeout(exportPng, 600);
+  if(prefs.autoPng) setTimeout(exportPng, 1800);
+  shareAutoSignal();
 }
 function requestAuto(){
   if(prefs.auto){ setAuto(false); return; }
@@ -3781,7 +3897,7 @@ renderChk(); paintAcct(); paintKz(); renderPairSel(); setPair(prefs.pair, true);
    The bot token is NOT in this file. It lives in a Cloudflare Worker (see telegram-worker.js); this page only talks to that Worker.
    Fill in TG_API (your Worker URL) and TG_BOT (bot username, no @). */
 const TG_API = '';                 // e.g. 'https://md-telegram.YOURNAME.workers.dev'
-const TG_GROUP = 'mdautoanalyzer';
+const TG_GROUP = '+8FG3TkkL93FkNjll';
 const TG_BOT = '';                 // e.g. 'mdautoanalyzer_bot'
 const tgKey = () => 'tg.' + (user ? user.uid : '-');
 const tgCfg = () => Object.assign({id:'', on:false}, store.get(tgKey(), {}));
