@@ -7,7 +7,8 @@
 <title>MD AUTO ANALYZER</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M5 23l7-8 5 4 10-11' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="img/favicon-modified.png">
+<link rel="apple-touch-icon" href="img/favicon-modified.png">
 <script>
 /* Compatibility + diagnostics: runs before the app so older phone browsers and in-app browsers still work */
 (function(){
@@ -554,6 +555,11 @@
   #lyPane{min-height:120px}
   .nc{display:inline-block;margin-left:6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--blue);color:#fff;font:700 10px/18px var(--mono);font-style:normal;text-align:center}
   .nc:empty{display:none}
+  /* ---- Results section ---- */
+  .sst.miss{background:#fff7ed;color:#9a3412;border-color:#fed7aa}
+  #resSeg{flex-wrap:wrap;margin-bottom:10px}
+  @media (max-width:560px){ header{grid-template-columns:auto minmax(0,1fr) auto} }
+  @media (max-width:420px){ .hnav{gap:0} .hnav button{padding:6px 6px;font-size:12px} }
 </style>
 </head>
 <body class="panel-closed">
@@ -561,7 +567,7 @@
 <header>
   <div class="brand" id="brand"><span>MD</span><i class="bt"> AUTO ANALYZER</i></div>
   <nav class="hnav" id="hnav" aria-label="Primary">
-    <button data-top="chart" aria-current="true">Chart</button><button data-top="signals">Signals<i class="nd" id="sigDot" hidden></i></button><button data-top="news">News</button>
+    <button data-top="chart" aria-current="true">Chart</button><button data-top="signals">Signals<i class="nd" id="sigDot" hidden></i></button><button data-top="results">Results</button><button data-top="news">News</button>
   </nav>
   <div class="hright"><button class="hbtn bell" id="bellBtn" aria-label="Notifications" aria-haspopup="dialog" title="Notifications" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7.5 2 7.5H4S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i class="bdg" id="bellBdg" hidden>0</i></button><button class="hbtn login" id="acctBtn">Log In</button></div>
 </header>
@@ -750,6 +756,13 @@
   <div id="sigGate"></div>
   <div id="sigList" aria-live="polite"></div>
   <p class="muted small">Signals are published by the MD AUTO ANALYZER team and update live. For education only, not financial advice. Trading involves risk.</p>
+</div></div>
+<div class="modal" id="m-results" hidden><div class="mbox sigbox" role="dialog" aria-label="Results">
+  <div class="mhead"><b>Results</b><button class="btn" data-close aria-label="Close">✕</button></div>
+  <div class="sigmeta"><span class="live"><i class="dot" id="resLiveDot"></i><span id="resLive">Connecting…</span></span></div>
+  <div class="sfilt" id="resSeg" role="group" aria-label="Filter results"></div>
+  <div id="resList" aria-live="polite"></div>
+  <p class="muted small">Every signal generated with Auto Analyze, sorted by how it ended. A signal is "Entry missed" when price reached TP1 without ever touching the entry. For education only, not financial advice. Trading involves risk.</p>
 </div></div>
 <div class="modal pop" id="m-notif" hidden><div class="mbox pbox" role="dialog" aria-label="Notifications">
   <div class="mhead"><b>Notifications <span class="stp active" id="notifCount">0 unread</span></b><button class="btn" data-close aria-label="Close">✕</button></div>
@@ -1113,7 +1126,11 @@ function tradeSide(entry, stop, tp1, tp2, tp3){
 /* Advance a trade's status with one price range. Stop wins if both could have been hit. */
 function stepTrade(t, high, low, ct){
   if(t.status === 'pending'){
-    if(!(t.fromAbove ? low <= t.entry : high >= t.entry)) return false;
+    if(!(t.fromAbove ? low <= t.entry : high >= t.entry)){
+      // price ran to TP1 without ever touching the entry: the entry is missed and the signal is closed
+      if(t.dir > 0 ? high >= t.tp1 : low <= t.tp1){ t.status = 'missed'; return true; }
+      return false;
+    }
     t.status = 'active';
     if(t.dir > 0 ? low <= t.stop : high >= t.stop) t.status = 'sl';
     return true;
@@ -1699,7 +1716,7 @@ async function loadChart(){
     candles = win.rows; activeSource = win.src; lastOk = Date.now(); loadRetry = 0;
     await backfillSignal(mine); if(mine !== gen) return;
     resetView(); message(''); replayTrade(); applySigPending(); runAnalysis(); focusSignal(); paintFeed(); draw();
-    calibrate(true);
+    calibrate(true); resolveShared(true);
     if(PID === 'XAUUSD' && !prefs.key && !keyHinted){ keyHinted = true; toast('For true XAU/USD spot, add a free Twelve Data key in Analyze → Data.', 6000); }
     return;
   }
@@ -1753,7 +1770,7 @@ async function poll(){
       }
     }
     lastOk = Date.now();
-    liveTrade(); checkLevels(); checkBE();
+    liveTrade(); checkLevels(); checkBE(); resolveShared();
     if(closed) runAnalysis();
     draw(); calibrate();
   }catch{
@@ -2020,7 +2037,7 @@ function paintTrade(pw){
   const rr = p => (Math.abs(p-t.entry)/Math.abs(t.entry-t.stop)).toFixed(1)+'R';
   const rows = [
     {p:t.stop,  c:'#111827', txt:`SL ${t.stop.toFixed(DP)}`},
-    {p:t.entry, c:'#2563eb', txt:`${['be','tp1be','tp2be'].includes(t.status) ? 'BE HIT' : 'ENTRY'} ${t.entry.toFixed(DP)}${t.be && !isFinal(t) ? ' · BE' : ''}`},
+    {p:t.entry, c:'#2563eb', txt:`${['be','tp1be','tp2be'].includes(t.status) ? 'BE HIT' : t.status === 'missed' ? 'ENTRY MISSED' : 'ENTRY'} ${t.entry.toFixed(DP)}${t.be && !isFinal(t) ? ' · BE' : ''}`},
     {p:t.tp1,   c:'#2563eb', txt:`TP1 ${rr(t.tp1)}`},
     t.tp2 && {p:t.tp2, c:'#2563eb', txt:`TP2 ${rr(t.tp2)}`},
     t.tp3 && {p:t.tp3, c:'#2563eb', txt:`TP3 ${rr(t.tp3)}`}].filter(Boolean);
@@ -2229,7 +2246,7 @@ function renderAnalysis(){
     const i = r.idea;
     if(!lv || !lvEdited) lv = {entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, tp3:0};
     idea.append(el('b', i.dir>0?'up':'down', (i.dir>0?'BUY':'SELL')+' idea · pullback to '+i.kind),
-      el('p','muted small', i.locked ? '🔒 Shared signal: every member sees these same levels. A new signal is generated only after this one hits TP, SL or BE.' : 'Edit any level. The chart and reward : risk update instantly.'), ...ideaInfo(i));
+      el('p','muted small', i.locked ? '🔒 Shared signal: every member sees these same levels. A new signal is generated only after this one hits TP, SL or BE, or its entry is missed.' : 'Edit any level. The chart and reward : risk update instantly.'), ...ideaInfo(i));
     const grid = el('div','grid'), rrBox = el('div','rrbox');
     const paintRR = () => {
       const q = lvRR(lv);
@@ -2281,13 +2298,13 @@ function placeTradeNow(at){
   store.set('trade', trade); renderTrade(); draw(); pushAutoStatus();
 }
 /* a trade is over when the stop or its last target was hit ('tp2' is only the last target when there is no TP3) */
-function isFinal(t){ return ['sl','tp','tp3','tp1sl','tp2sl','be','tp1be','tp2be'].includes(t.status) || (t.status === 'tp2' && !t.tp3); }
+function isFinal(t){ return ['missed','sl','tp','tp3','tp1sl','tp2sl','be','tp1be','tp2be'].includes(t.status) || (t.status === 'tp2' && !t.tp3); }
 /* Pip size per pair (XAUUSD: 1 pip = $0.10, same as the Risk tab default) */
 const pipOf = id => id === 'XAUUSD' ? 0.1 : id === 'XAGUSD' ? 0.01 : id === 'BTCUSD' ? 1 : isCrypto(id) ? Math.pow(10, -(CRYPTO_DP[id.slice(0,-3)] - 1)) : id.includes('JPY') ? 0.01 : 0.0001;
 /* Running pips from ENTRY. null until the entry price has been touched.
    Live trade = distance from entry to the current price; closed trade = frozen at the SL / TP that ended it. */
 function tradePips(t){
-  if(!t || !candles.length || t.status === 'pending') return null;
+  if(!t || !candles.length || t.status === 'pending' || t.status === 'missed') return null;
   let price, live = false;
   if(['be','tp1be','tp2be'].includes(t.status)) price = t.entry;
   else if(t.status === 'sl' || t.status === 'tp1sl' || t.status === 'tp2sl') price = t.stop;
@@ -2298,7 +2315,7 @@ function tradePips(t){
 function paintLivePips(){
   const o = $('livePips'); if(!o) return;
   const p = tradePips(trade);
-  if(!p){ o.textContent = trade ? 'Waiting for entry…' : '—'; o.className = 'muted'; return; }
+  if(!p){ o.textContent = trade ? (trade.status === 'missed' ? 'Entry missed' : 'Waiting for entry…') : '—'; o.className = 'muted'; return; }
   o.textContent = `${p.pips >= 0 ? '+' : ''}${p.pips.toFixed(1)} pips${p.live ? ' (live)' : ' (closed)'}`;
   o.className = p.pips >= 0 ? 'up' : 'down';
 }
@@ -2318,6 +2335,7 @@ function liveTrade(){
     }
     if(trade.status !== prevSt && ownEv() && ['sl','tp1sl','tp2sl'].includes(trade.status)) signalEvent('sl', chartSig(), 'chart'+trade.placed+':sl');
     if(trade.status !== prevSt && ownEv() && ['be','tp1be','tp2be'].includes(trade.status)) signalEvent('behit', chartSig(), 'chart'+trade.placed+':behit');
+    if(trade.status !== prevSt && ownEv() && trade.status === 'missed') signalEvent('missed', chartSig(), 'chart'+trade.placed+':missed');
     pushAutoStatus();
   }
   if(ownEv() && trade.status === 'active' && !trade.beSent){   // +30 pips in profit: move the stop loss to break-even
@@ -2332,7 +2350,7 @@ function replayTrade(){   // catch up on candles that opened while the page was 
   if(changed) store.set('trade', trade);
   liveTrade(); renderTrade(); pushAutoStatus();
 }
-const STATUS = {pending:'Waiting for entry', active:'Entry hit · trade running', tp1:'TP1 hit · running to TP2',
+const STATUS = {pending:'Waiting for entry', missed:'Entry missed ✖ (price ran to TP1)', active:'Entry hit · trade running', tp1:'TP1 hit · running to TP2',
   tp:'Take profit hit ✔', tp2:'TP2 hit ✔', tp3:'TP3 hit ✔', sl:'Stop loss hit ✖', tp1sl:'TP1 hit, then stop', tp2sl:'TP2 hit, then stop',
   be:'BE hit ⚖ (closed at entry)', tp1be:'TP1 hit, then BE hit', tp2be:'TP2 hit, then BE hit'};
 const statusText = t => (t.status === 'tp2' && t.tp3 ? 'TP2 hit · running to TP3' : STATUS[t.status]) + (t.be && !isFinal(t) ? ' · SL moved to BE' : '') + (['be','tp1be','tp2be'].includes(t.status) ? ' @ ' + t.entry.toFixed(DP) : '');
@@ -2342,7 +2360,7 @@ function renderTrade(error){
   const t = trade, risk = Math.abs(t.entry-t.stop);
   box.replaceChildren(
     el('div', 'big ' + (t.dir>0?'up':'down'), t.dir>0?'BUY':'SELL'),
-    row('Status', statusText(t), t.status==='sl'?'down':t.status.startsWith('tp')?'up':'gold'),
+    row('Status', statusText(t), t.status==='sl'||t.status==='missed'?'down':t.status.startsWith('tp')?'up':'gold'),
     row('Running pips', '—'),
     row('Risk per unit', '$'+risk.toFixed(DP)),
     row('Reward : risk (TP1)', (Math.abs(t.tp1-t.entry)/risk).toFixed(2)+' : 1'),
@@ -3180,10 +3198,11 @@ function startWatchers(){
   }, e => { notifErr = e.code || e.message; renderNotifs(); });
   hbT = setInterval(() => { if(user && fb && !document.hidden && !offlineSent) fb.Fs.updateDoc(userRef(), {lastSeenAt:fb.Fs.serverTimestamp(), isOnline:true}).catch(() => {}); }, 60000);
   expT = setInterval(checkExpiry, 30000);
+  startResults();
 }
 function stopWatchers(){
   [unsubUser, unsubNotif].forEach(f => { if(f){ try{ f(); }catch{} } });
-  unsubUser = unsubNotif = null; clearInterval(hbT); clearInterval(expT); stopAutoWatch();
+  unsubUser = unsubNotif = null; clearInterval(hbT); clearInterval(expT); stopAutoWatch(); stopResults();
   notifDocs = []; notifFirst = true; notifErr = '';
 }
 
@@ -3403,7 +3422,7 @@ function loadSignal(s){
   const side = tradeSide(s.entry, s.stop, s.tp1, s.tp2);
   const fr = FRAMES.some(f => f[1] === s.tfId) ? s.tfId : '';
   const pairChange = known[0] !== PID, frameChange = !!fr && prefs.frame !== fr;
-  ['m-signals','m-news','m-notif'].forEach(closeM);
+  ['m-signals','m-news','m-notif','m-results'].forEach(closeM);
   if(fr){ prefs.frame = fr; savePrefs(); paintToolbar(); }
   lvPlaced = false; pickField = null; hint('');
   sigPending = side.error ? null : {pid:known[0], trade:{entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2}, at:s.ms};
@@ -3493,6 +3512,7 @@ function onSigEdits(snap, prev){
 /* ---- Signal alerts: TP hit, SL hit and "move SL to break-even" (shown in Notifications > Signals) ---- */
 const BE_PIPS = 30;   // profit in pips at which the alert to move the stop loss to break-even fires
 const EVT = {
+  missed:['Entry missed','Price reached TP1 without touching the entry. This signal is closed.','MISSED'],
   behit:['Break-even hit','Price came back to entry after +' + BE_PIPS + ' pips. Trade closed at break-even.','BE'],
   tp:['Take profit hit','Your take profit was reached.','TP'],
   tp1:['TP1 hit','Take profit 1 reached. You can move your stop loss to break-even.','TP'],
@@ -3521,7 +3541,7 @@ function signalEvent(type, sig, key, recordOnly){
   }
   if(!recordOnly){
     toast(evText(ev).title, 7000);
-    if(type === 'tp1' || type === 'tp2' || type === 'tp') tpSound(key, type === 'tp' ? 'tp1' : type); else alertSound('sig');
+    if(type === 'tp1' || type === 'tp2' || type === 'tp') tpSound(key, type === 'tp' ? 'tp1' : type); else if(type !== 'missed') alertSound('sig');
   }
   systemEventAlert(ev);
   return true;
@@ -3633,6 +3653,72 @@ $('notifAll').onclick = () => {
 };
 document.querySelectorAll('#nTabs [data-nt]').forEach(b => b.onclick = () => { notifTab = b.dataset.nt; renderNotifs(); });
 
+/* ================= Results: every Auto Analyze signal, sorted by how it ended ================= */
+var resDocs = [], unsubRes = null, resState = 'idle', resErr = '', resFilter = 'all';
+const RES_LBL = {running:'Running', tp:'TP1 hit ✔', tp2:'TP2 hit ✔', tp3:'TP3 hit ✔', tp1sl:'TP1 hit, then stop', tp2sl:'TP2 hit, then stop', tp1be:'TP1 hit, then BE', tp2be:'TP2 hit, then BE',
+  sl:'SL hit', be:'BE hit', missed:'Entry missed', expired:'Expired'};
+function resLabel(st){ return RES_LBL[st] || 'Closed'; }
+function resCat(st){ return st === 'missed' ? 'missed' : st === 'sl' ? 'sl' : st === 'be' ? 'be' : /^tp/.test(st) ? 'tp' : st === 'expired' ? 'expired' : 'running'; }
+function resItems(){
+  const seen = new Set(), out = [];
+  const add = x => { const k = x.pid + ':' + x.createdMs; if(!x.createdMs || seen.has(k)) return; seen.add(k); out.push(x); };
+  for(const d of resDocs){
+    if(!d || !d.createdMs) continue;
+    const live = autoLive(d);
+    add({...d, status: d.done ? d.status : live ? 'running' : 'expired', doneAt: d.done ? d.doneAt : live ? 0 : d.createdMs + AUTO_MAX_H*36e5});
+    histOf(d).forEach(h => add({...h, pid: h.pid || d.pid}));
+  }
+  return out.sort((x, y) => y.createdMs - x.createdMs);
+}
+function resCard(x){
+  const cat = resCat(x.status), buy = x.dir > 0 || x.dir === 'BUY';
+  const c = el('article', 'sig ' + (buy ? 'buy' : 'sell')), top = el('div', 'sigtop');
+  top.append(el('span', 'sigpair', x.pair || x.pid), el('span', 'dirb ' + (buy ? 'buy' : 'sell'), buy ? 'BUY' : 'SELL'));
+  if(x.tf) top.append(el('span', 'tfc', String(x.tf).toUpperCase()));
+  top.append(el('span', 'sst ' + ({tp:'tp', sl:'sl', be:'closed', missed:'miss', expired:'closed', running:'active'})[cat], resLabel(x.status)));
+  const lv = el('div', 'lvls');
+  const lvl = (k, v, cls) => { const d = el('div', 'lvl ' + cls); d.append(el('span', '', k), el('b', '', fv(v, x.pid))); return d; };
+  lv.append(lvl('Entry', x.entry, ''), lvl('Stop loss', x.stop, 'sl'), lvl('TP1', x.tp1, 'tp'));
+  if(x.tp2) lv.append(lvl('TP2', x.tp2, 'tp'));
+  const foot = el('div', 'sigfoot');
+  foot.append(el('span', 'muted small', 'Generated ' + fmtTime(x.createdMs)));
+  if(x.doneAt) foot.append(el('span', 'muted small', 'Closed ' + fmtTime(x.doneAt)));
+  c.append(top, lv, foot);
+  return c;
+}
+function renderResults(){
+  const list = $('resList'); if(!list) return;
+  const items = resItems(), n = k => items.filter(x => resCat(x.status) === k).length;
+  $('resLiveDot').className = 'dot' + (resState === 'live' ? ' on' : resState === 'error' ? ' off' : '');
+  $('resLive').textContent = resState === 'live' ? 'Live · ' + items.length + ' signal' + (items.length === 1 ? '' : 's') : resState === 'error' ? 'Not connected' : 'Connecting…';
+  $('resSeg').replaceChildren(...[['all','All',items.length], ['tp','TP hit',n('tp')], ['sl','SL hit',n('sl')], ['be','BE',n('be')], ['missed','Missed',n('missed')], ['running','Running',n('running')]].map(([k, t, c]) => {
+    const b = el('button', '', t + ' ' + c); b.type = 'button'; b.dataset.f = k; b.setAttribute('aria-pressed', resFilter === k); return b;
+  }));
+  if(!user) return list.replaceChildren(el('div', 'sigempty', 'Log in to see signal results.'));
+  if(resState === 'error') return list.replaceChildren(el('div', 'sigempty', resErr));
+  if(resState !== 'live') return list.replaceChildren(el('div', 'sigempty', 'Loading results…'));
+  const shown = resFilter === 'all' ? items : items.filter(x => resCat(x.status) === resFilter);
+  if(!shown.length) return list.replaceChildren(el('div', 'sigempty', items.length ? 'No signals in this category yet.' : 'No signals yet. Results appear here once members generate signals with Auto Analyze.'));
+  list.replaceChildren(...shown.map(resCard));
+}
+$('resSeg').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if(!b) return; resFilter = b.dataset.f; renderResults(); });
+function openResults(){ renderResults(); openM('m-results'); }
+function startResults(){
+  stopResults();
+  if(!fb || !user) return;
+  const Fs = fb.Fs;
+  try{
+    unsubRes = Fs.onSnapshot(Fs.collection(fbDb, 'autoSignals'), snap => {
+      resDocs = snap.docs.map(d => ({pid:d.id, ...d.data()})); resState = 'live'; resErr = ''; renderResults();
+    }, e => {
+      resState = 'error';
+      resErr = e.code === 'permission-denied' ? 'Results could not be read. Check the Firestore rules for the autoSignals collection.' : 'Could not load results (' + (e.code || e.message) + ').';
+      renderResults();
+    });
+  }catch(e){ resState = 'error'; resErr = 'Could not load results (' + (e.code || e.message) + ').'; renderResults(); }
+}
+function stopResults(){ if(unsubRes){ try{ unsubRes(); }catch(e){} unsubRes = null; } resDocs = []; resState = 'idle'; resErr = ''; renderResults(); }
+
 /* ================= Shared Auto Analyze signal =================
    One signal per pair (Firestore autoSignals/{PAIR}). The first member whose Auto Analyze finds a setup with enough
    confirmations creates it; every other member who analyses that pair gets the SAME levels. While it is running
@@ -3653,6 +3739,7 @@ function startAutoWatch(){
       if(pid !== PID) return;
       sharedSig = snap.exists() ? snap.data() : null;
       if(prefs.auto && candles.length) runAnalysis(); else renderAnalysis();
+      resolveShared(true);
     }, e => { sharedSig = null; console.warn('autoSignals', e); });
   }catch(e){ console.warn(e); }
 }
@@ -3669,8 +3756,49 @@ function applyAutoSignal(sg){
   if(frameChange || histNeeded()) loadChart();
   else { applySigPending(); runAnalysis(); focusSignal(); draw(); }
 }
+/* Finished signals are kept in autoSignals/{PAIR}.history (newest last) so the Results section can list them */
+const HIST_KEEP = 60;
+const histOf = d => (d && Array.isArray(d.history) ? d.history : []);
+function histAdd(d, status, now){
+  const rec = {pid:d.pid, pair:d.pair, dir:d.dir, tf:d.tf, entry:d.entry, stop:d.stop, tp1:d.tp1, tp2:d.tp2 || 0, kind:d.kind || '', score:d.score || 0, createdMs:d.createdMs, status, doneAt:now};
+  return histOf(d).filter(h => h.createdMs !== d.createdMs).concat(rec).slice(-HIST_KEEP);
+}
+/* Close a shared signal (TP / SL / BE / entry missed): unlocks the next one and files it under Results */
+async function finishAuto(pid, ms, st){
+  const ref = fb.Fs.doc(fbDb, 'autoSignals', pid);
+  return fb.Fs.runTransaction(fbDb, async tx => {
+    const d = (await tx.get(ref)).data();
+    if(!d || d.createdMs !== ms || d.done) return false;
+    const now = Date.now();
+    tx.update(ref, {done:true, status:st, doneAt:now, history:histAdd(d, st, now)});
+    return true;
+  });
+}
+/* Works out how the running signal of the pair on the chart ended, from the loaded candles, even if nobody has it on their chart.
+   Any member who has that pair open (or presses Auto Analyze) closes a finished or missed signal, so it never stays locked. */
+let resAt = 0;
+async function resolveShared(force){
+  const sg = sharedSig;
+  if(!fb || !user || !sg || sg.done || sg.pid !== PID || !candles.length || !autoLive(sg)) return false;
+  if(!force && Date.now() - resAt < 4000) return false;
+  resAt = Date.now();
+  const r = simSignal({pid:sg.pid, entry:sg.entry, stop:sg.stop, tp1:sg.tp1, tp2:sg.tp2, ms:sg.createdMs});
+  if(!r || !isFinal({status:r.status})) return false;
+  try{
+    const ok = await finishAuto(sg.pid, sg.createdMs, r.status);
+    if(ok && sharedSig && sharedSig.createdMs === sg.createdMs) sharedSig = Object.assign({}, sharedSig, {done:true, status:r.status});
+    return !!ok;
+  }catch(e){ console.warn('autoSignal resolve', e); return false; }
+}
 async function shareAutoSignal(){
   if(!fb || !user || !result) return;
+  let prev = '';
+  if(await resolveShared(true)){      // the running signal is already over (TP / SL / BE / entry missed): close it, then analyse the live market
+    prev = resLabel(sharedSig.status);
+    if(isAutoSig()) setSigLink('');
+    runAnalysis();
+    if(!result) return;
+  }
   const i = result.idea, pid = PID;
   if(!i){ toast('No confirmed setup on ' + PAIR[1] + ' right now, so no signal was generated.', 6000); return; }
   if(!i.locked && i.score < AUTO_MIN_CONF){ toast('Only ' + i.score + ' of ' + i.conf.length + ' confirmations. A signal needs at least ' + AUTO_MIN_CONF + ', so none was generated.', 7000); return; }
@@ -3680,30 +3808,26 @@ async function shareAutoSignal(){
       const d = (await tx.get(ref)).data();
       if(d && autoLive(d)) return {sg:d, mine:false};
       if(i.locked) return {sg:null};
-      const nd = {pid, pair:PAIR[1], dir:i.dir, tf:prefs.frame, entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, kind:i.kind, score:i.score, createdMs:now, by:user.uid, done:false, status:'active'};
+      const hist = d && !d.done && d.createdMs ? histAdd(d, 'expired', now) : histOf(d);
+      const nd = {pid, pair:PAIR[1], dir:i.dir, tf:prefs.frame, entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, kind:i.kind, score:i.score, createdMs:now, by:user.uid, done:false, status:'active', history:hist};
       tx.set(ref, nd);
       return {sg:nd, mine:true};
     });
     if(pid !== PID || !out.sg) return;
     sharedSig = out.sg;
     applyAutoSignal(out.sg);
-    toast(out.mine ? 'Signal generated for ' + PAIR[1] + '. Every member sees this same signal until it hits TP, SL or BE.'
+    toast(out.mine ? 'Signal generated for ' + PAIR[1] + '.' + (prev ? ' The previous signal was closed (' + prev + ').' : '') + ' Every member sees this same signal until it hits TP, SL, BE or its entry is missed.'
       : 'A signal is already running on ' + PAIR[1] + '. Showing the same signal every member sees.', 7000);
   }catch(e){ toast('Could not share the signal (' + (e.code || e.message) + '). Check the Firestore rules for autoSignals.', 8000); }
 }
-/* Once the chart trade of a shared signal has finished (TP / SL / BE), tell everyone: this unlocks the next signal */
+/* Once the chart trade of a shared signal has finished (TP / SL / BE / entry missed), tell everyone: this unlocks the next signal */
 async function pushAutoStatus(){
   try{
     if(!fb || !user || !trade || !isAutoSig() || !isFinal(trade)) return;
     const parts = loadedSigId.split(':'), pid = parts[1], ms = +parts[2], key = loadedSigId + ':' + trade.status;
     if(autoPushed === key) return;
     autoPushed = key;
-    const ref = fb.Fs.doc(fbDb, 'autoSignals', pid), st = trade.status;
-    await fb.Fs.runTransaction(fbDb, async tx => {
-      const d = (await tx.get(ref)).data();
-      if(!d || d.createdMs !== ms || d.done) return;
-      tx.update(ref, {done:true, status:st, doneAt:Date.now()});
-    });
+    await finishAuto(pid, ms, trade.status);
   }catch(e){ autoPushed = ''; console.warn('autoSignal status', e); }
 }
 
@@ -3720,6 +3844,7 @@ function requestAuto(){
   if(prefs.auto){ setAuto(false); return; }
   if(!user){ pendingAuto = true; openAuth('Log in or sign up to use Auto Analyze'); return; }
   if(candles.length < 50){ toast(candles.length ? 'Not enough candles yet. Try a longer history or another timeframe.' : 'Chart data has not loaded yet. Wait for the chart, then try again. Your credit was not used.', 5000); return; }
+  if(isAutoSig() && trade && isFinal(trade)) setSigLink('');   // finished shared signal: analyse the live market, not that signal's time
   runAuto();
 }
 
@@ -3808,15 +3933,16 @@ if(pushOk()) registerSW();
 $('hnav').addEventListener('click', e => {
   const b = e.target.closest('[data-top]'); if(!b) return;
   const t = b.dataset.top;
-  if(t === 'news'){ closeM('m-signals'); closeM('m-notif'); openM('m-news'); }
-  else if(t === 'signals'){ closeM('m-news'); closeM('m-notif'); openSignals(); }
-  else { closeM('m-news'); closeM('m-signals'); closeM('m-notif'); closeMobilePanel(); }
+  if(t === 'news'){ closeM('m-signals'); closeM('m-notif'); closeM('m-results'); openM('m-news'); }
+  else if(t === 'signals'){ closeM('m-news'); closeM('m-notif'); closeM('m-results'); openSignals(); }
+  else if(t === 'results'){ closeM('m-news'); closeM('m-signals'); closeM('m-notif'); if(!user){ openAuth('Log in to see signal results'); return; } openResults(); }
+  else { closeM('m-news'); closeM('m-signals'); closeM('m-notif'); closeM('m-results'); closeMobilePanel(); }
 });
 function paintTop(){
-  const cur = !$('m-news').hidden ? 'news' : !$('m-signals').hidden ? 'signals' : 'chart';
+  const cur = !$('m-news').hidden ? 'news' : !$('m-signals').hidden ? 'signals' : !$('m-results').hidden ? 'results' : 'chart';
   document.querySelectorAll('#hnav [data-top]').forEach(b => b.setAttribute('aria-current', b.dataset.top === cur));
 }
-['m-news','m-signals'].forEach(id => new MutationObserver(paintTop).observe($(id), {attributes:true, attributeFilter:['hidden']}));
+['m-news','m-signals','m-results'].forEach(id => new MutationObserver(paintTop).observe($(id), {attributes:true, attributeFilter:['hidden']}));
 
 /* ---- killzones, checklist, pre-trade reminder ---- */
 const KZ = [['Asian KZ',19,22],['London KZ',2,5],['New York KZ',7,10]];   // New York wall-clock hours (ICT convention)
