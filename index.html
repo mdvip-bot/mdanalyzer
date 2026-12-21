@@ -558,8 +558,16 @@
   /* ---- Results section ---- */
   .sst.miss{background:#fff7ed;color:#9a3412;border-color:#fed7aa}
   #resSeg{flex-wrap:wrap;margin-bottom:10px}
-  @media (max-width:560px){ header{grid-template-columns:auto minmax(0,1fr) auto} }
-  @media (max-width:420px){ .hnav{gap:0} .hnav button{padding:6px 6px;font-size:12px} }
+  .klp{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .klp [aria-pressed=true]{background:var(--blue);color:#fff}
+  .klh{margin:14px 0 4px;font-size:14px}
+  .klz{display:flex;gap:10px;align-items:center;padding:10px;margin:6px 0;border:1px solid var(--line);border-left:4px solid #15803d;border-radius:10px}
+  .klz.sell{border-left-color:#dc2626}
+  .klz.bad{border-left-color:#94a3b8;background:var(--raise);color:var(--muted)}
+  .klz div{flex:1;min-width:0} .klz b{display:block}
+  #m-levels input[type=checkbox]{width:18px;height:18px;min-width:0;min-height:0;flex:0 0 18px;margin:0;padding:0}
+  .klf label{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0}
+  .klf{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:12px}
 </style>
 </head>
 <body class="panel-closed">
@@ -567,7 +575,7 @@
 <header>
   <div class="brand" id="brand"><span>MD</span><i class="bt"> AUTO ANALYZER</i></div>
   <nav class="hnav" id="hnav" aria-label="Primary">
-    <button data-top="chart" aria-current="true">Chart</button><button data-top="signals">Signals<i class="nd" id="sigDot" hidden></i></button><button data-top="results">Results</button><button data-top="news">News</button>
+    <button data-top="chart" aria-current="true">Chart</button><button data-top="signals">Signals<i class="nd" id="sigDot" hidden></i></button><button data-top="levels">Key Levels</button><button data-top="news">News</button>
   </nav>
   <div class="hright"><button class="hbtn bell" id="bellBtn" aria-label="Notifications" aria-haspopup="dialog" title="Notifications" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7.5 2 7.5H4S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i class="bdg" id="bellBdg" hidden>0</i></button><button class="hbtn login" id="acctBtn">Log In</button></div>
 </header>
@@ -796,6 +804,7 @@
   <p class="muted small anote">Secure sign-in by Firebase Authentication. Your analysis credits are stored in your account. Google and Facebook sign-in must be enabled in your Firebase console.</p></div></div>
 <div id="acctMenu" role="menu" hidden>
   <button type="button" role="menuitem" id="menuAcct">Account</button>
+  <button type="button" role="menuitem" id="menuRes">Results</button>
   <button type="button" role="menuitem" id="menuSet">Settings</button>
 </div>
 <div class="modal" id="m-set" hidden><div class="mbox" role="dialog" aria-label="Settings">
@@ -902,6 +911,10 @@
   <div class="mhead"><b>Pre-trade check</b><button class="btn" data-close aria-label="Close">✕</button></div>
   <div class="card" id="guardBody"></div><div class="btns"><button class="btn primary" id="guardGo">Place on chart</button><button class="btn" data-close>Cancel</button></div></div></div>
 <div id="toast" role="status" hidden></div>
+<div class="modal" id="m-levels" hidden><div class="mbox" role="dialog" aria-label="Daily key levels">
+  <div class="mhead"><b>Daily Key Levels</b><button class="btn" type="button" id="klClose">Close</button></div>
+  <div id="klBody"></div>
+</div></div>
 <div id="pushBar" hidden style="position:fixed;left:12px;right:12px;bottom:calc(var(--nav,0px) + 70px + env(safe-area-inset-bottom));z-index:119;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 10px 30px #0f172a40;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:180px"><b>🔔 Get new signals instantly</b><br><span class="muted small">Turn on alerts so you are notified the moment a signal is published.</span></span><button class="btn primary" id="pushGo" type="button">Turn on</button><button class="btn" id="pushNo" type="button">Later</button></div>
 <div id="backdrop"></div>
 <nav class="mobile" aria-label="Main navigation">
@@ -1883,6 +1896,9 @@ function render(){
       if(p && p > min - span0*0.35 && p < max + span0*0.35){ min = Math.min(min,p); max = Math.max(max,p); }   // only close levels; far ones are pinned to the edge instead of squashing the candles
     }
   }
+  for(const d of drawings){   // fit added key levels into view
+    if(d.kl && d.a.p > candles[n-1].c - span0*3 && d.a.p < candles[n-1].c + span0*3){ min = Math.min(min,d.a.p); max = Math.max(max,d.a.p); }
+  }
   const mid = (min+max)/2, half = (max-min || 1)/2 * 1.12 * view.zoom;
   scale = {min: mid-half+view.shift, max: mid+half+view.shift};
 
@@ -2002,6 +2018,15 @@ function render(){
 function paintDrawing(d, pw){
   const x1 = X(iOf(d.a.t)), y1 = Y(d.a.p), x2 = d.b ? X(iOf(d.b.t)) : 0, y2 = d.b ? Y(d.b.p) : 0;
   const color = '#2563eb';
+  if(d.type === 'zone'){
+    const bad = klHit[d.kl], c = bad ? '#64748b' : d.side === 'buy' ? '#15803d' : '#dc2626';
+    const name = (d.side === 'buy' ? 'BUY ' : 'SELL ') + d.a.p.toFixed(DP) + (bad ? ' · INVALID' : '');
+    if(y1 < 0){ tag('▲ ' + name, 6, 10 + (d.side === 'buy' ? 18 : 0), c); return; }
+    if(y1 > plotH()){ tag('▼ ' + name, 6, plotH() - 10 - (d.side === 'buy' ? 0 : 18), c); return; }
+    g.fillStyle = c + '22'; g.fillRect(0, Math.min(y1,y2), pw, Math.abs(y2-y1));
+    line(0,y1,pw,y1,c,bad ? [6,4] : []); line(0,y2,pw,y2,c,bad ? [6,4] : []);
+    tag((d.side === 'buy' ? 'BUY ZONE' : 'SELL ZONE') + ' ' + d.a.p.toFixed(DP) + (bad ? ' · INVALID' : ''), 6, y1, c); return;
+  }
   if(d.type === 'hline'){ line(0,y1,pw,y1,color,d.hit ? [6,4] : []); tag((d.hit ? '✓ touched · ' : '') + d.a.p.toFixed(DP), 6, y1, color); return; }
   if(!d.b) return;
   if(d.type === 'trend') line(x1,y1,x2,y2,color,[],1.6);
@@ -2727,6 +2752,7 @@ function showSettings(view){
   if(view === 'tg') renderTg();
 }
 $('menuAcct').onclick = () => { toggleAcctMenu(false); openAcct(); };
+$('menuRes').onclick = () => { toggleAcctMenu(false); if(user) openResults(); };
 $('menuSet').onclick = () => { toggleAcctMenu(false); showSettings(false); openM('m-set'); };
 $('openSnd').onclick = () => { Object.keys(SND_DEF).forEach(k => $(k).value = snd[k]); showSettings(true); };
 $('setBack').onclick = () => showSettings(false);
@@ -3929,20 +3955,124 @@ async function systemSignalAlert(s, edited){
 }
 if(pushOk()) registerSW();
 
+/* ---- Daily key levels (published from the admin panel) ---- */
+let klDocs = {}, klUnsub = null, klUid = '', klErr = '', klPid = '', klSel = new Set();
+const klHit = store.get('klhit', {}), klChecked = {};
+function klWatch(){
+  if(!fb || !user){ if(klUnsub) klUnsub(); klUnsub = null; klUid = ''; klDocs = {}; return; }
+  if(klUnsub && klUid === user.uid) return;
+  if(klUnsub) klUnsub();
+  klUid = user.uid; klErr = '';
+  klUnsub = fb.Fs.onSnapshot(fb.Fs.collection(fbDb,'keyLevels'), snap => {
+    klDocs = Object.fromEntries(snap.docs.map(d => [d.id, d.data({serverTimestamps:'estimate'})]));
+    Object.values(klDocs).forEach(x => x.zones.forEach(z => z.price = z.price ?? z.from));
+    renderKL(); klCheck(PID);
+  }, e => { klErr = 'Could not load key levels (' + e.code + ').'; klUnsub = null; renderKL(); });
+}
+// A zone is invalid once price has touched it after it was published
+function klScan(pid, rows){
+  let changed = false;
+  for(const z of klDocs[pid]?.zones || []){
+    if(klHit[z.id]) continue;
+    const touched = rows.some((c,i) => {
+      const next = rows[i+1];
+      if(next && next.t <= z.at) return false;              // candle closed before publishing
+      const lo = c.t >= z.at ? c.l : c.c, hi = c.t >= z.at ? c.h : c.c;
+      return lo <= z.price && hi >= z.price;
+    });
+    if(touched){ klHit[z.id] = Date.now(); klSel.delete(z.id); changed = true; }
+  }
+  if(changed){ store.set('klhit', klHit); draw(); renderKL(); }
+}
+async function klCheck(pid){
+  if(!klDocs[pid]) return;
+  if(Date.now() - (klChecked[pid] || 0) < 60000) return;
+  klChecked[pid] = Date.now();
+  const keep = [PID, PAIR]; let list = [];
+  try{ PID = pid; PAIR = PAIRS.find(p => p[0] === pid) || keep[1]; list = pairOrder(); }finally{ [PID, PAIR] = keep; }
+  for(const src of list){
+    let job;
+    const prev = [PID, PAIR];   // the request URL is built before the first await, so the pair can be restored right away
+    try{ PID = pid; PAIR = PAIRS.find(p => p[0] === pid); job = klines(src, '15m', 500); }finally{ [PID, PAIR] = prev; }
+    try{
+      const rows = await job;
+      const fix = (pid === PID ? 0 : +prefs.offs[pid] || 0) - (pid === PID ? 0 : +prefs.offset || 0);
+      klScan(pid, rows.map(c => ({t:c.t, l:c.l+fix, h:c.h+fix, c:c.c+fix})));
+      return renderKL();
+    }catch(e){}
+  }
+  klChecked[pid] = -1; renderKL();   // no price feed for this pair
+}
+const klOnChart = id => drawings.some(d => d.kl === id);
+function klAdd(pid, ids){
+  const zones = (klDocs[pid]?.zones || []).filter(z => ids.includes(z.id) && !klHit[z.id]);
+  if(!zones.length) return toast('Select at least one valid zone.');
+  if(pid !== PID) setPair(pid);
+  const t = candles.length ? candles[candles.length-1].t : Date.now();
+  for(const z of zones) if(!klOnChart(z.id)) drawings.push({type:'zone', kl:z.id, side:z.type, a:{t, p:z.price}, b:{t, p:z.price}});
+  store.set(DK(), drawings); klSel.clear(); closeM('m-levels'); view.shift = 0; view.zoom = 1; draw(); toast(zones.length + ' zone(s) added to the chart.');
+}
+function renderKL(){
+  if($('m-levels').hidden) return;
+  const box = $('klBody'), note = t => box.replaceChildren(el('p','muted',t));
+  if(!user){
+    const b = el('button','btn blue','Log in'); b.onclick = () => { closeM('m-levels'); openAuth('Log in to view key levels'); };
+    return box.replaceChildren(el('p','muted','Log in to view the daily key levels.'), b);
+  }
+  if(klErr) return note(klErr);
+  if(klPid !== PID){ klPid = PID; klSel.clear(); }
+  const d = klDocs[PID], pid = PID, dp = dpOf(pid);
+  if(!d) return note('No key levels published for ' + PAIR[1] + ' yet.');
+  const when = d.updatedAt?.toMillis ? new Date(d.updatedAt.toMillis()).toLocaleString() : '';
+  const out = [el('p','muted small', PAIR[1] + ' · Published ' + when + (klChecked[pid] === -1 ? ' · No price feed, so touches cannot be checked for this pair.' : ''))];
+  const valid = d.zones.filter(z => !klHit[z.id]).map(z => z.id);
+  for(const [type, title] of [['buy','Buy zones'],['sell','Sell zones']]){
+    out.push(el('h3','klh',title));
+    const list = d.zones.filter(z => z.type === type);
+    if(!list.length) out.push(el('p','muted small','None today.'));
+    for(const z of list){
+      const bad = !!klHit[z.id], row = el('div','klz ' + type + (bad ? ' bad' : ''));
+      const ck = el('input'); ck.type = 'checkbox'; ck.disabled = bad; ck.checked = klSel.has(z.id); ck.setAttribute('aria-label','Select zone');
+      ck.onchange = () => { ck.checked ? klSel.add(z.id) : klSel.delete(z.id); renderKL(); };
+      const info = el('div'); info.append(el('b','', z.price.toFixed(dp)));
+      if(z.note) info.append(el('span','small',z.note));
+      const on = klOnChart(z.id), b = el('button','btn', on ? 'Remove' : bad ? 'Invalid' : 'Add to chart');
+      b.disabled = bad && !on;
+      b.onclick = () => { if(on){ drawings = drawings.filter(x => x.kl !== z.id); store.set(DK(), drawings); draw(); renderKL(); } else klAdd(pid, [z.id]); };
+      if(bad) info.append(el('span','small',' Invalid: price already touched'));
+      row.append(ck, info, b); out.push(row);
+    }
+  }
+  const foot = el('div','klf'), lab = el('label'), all = el('input'); all.type = 'checkbox';
+  all.disabled = !valid.length; all.checked = valid.length > 0 && valid.every(i => klSel.has(i));
+  all.onchange = () => { klSel = new Set(all.checked ? valid : []); renderKL(); };
+  lab.append(all, ' Select all');
+  const go = el('button','btn blue','Add selected to chart'); go.disabled = !klSel.size; go.onclick = () => klAdd(pid, [...klSel]);
+  foot.append(lab, go); out.push(foot);
+  box.replaceChildren(...out);
+}
+$('klClose').onclick = () => closeM('m-levels');
+setInterval(() => {
+  klWatch();
+  if(candles.length) klScan(PID, candles);
+  if(!$('m-levels').hidden || drawings.some(d => d.kl)) klCheck(PID);
+}, 5000);
+
 /* ---- top navigation: Chart, Signals and News ---- */
 $('hnav').addEventListener('click', e => {
   const b = e.target.closest('[data-top]'); if(!b) return;
   const t = b.dataset.top;
+  if(t === 'levels'){ ['m-news','m-signals','m-notif','m-results'].forEach(closeM); openM('m-levels'); klWatch(); renderKL(); klCheck(PID); return; }
+  closeM('m-levels');
   if(t === 'news'){ closeM('m-signals'); closeM('m-notif'); closeM('m-results'); openM('m-news'); }
   else if(t === 'signals'){ closeM('m-news'); closeM('m-notif'); closeM('m-results'); openSignals(); }
-  else if(t === 'results'){ closeM('m-news'); closeM('m-signals'); closeM('m-notif'); if(!user){ openAuth('Log in to see signal results'); return; } openResults(); }
   else { closeM('m-news'); closeM('m-signals'); closeM('m-notif'); closeM('m-results'); closeMobilePanel(); }
 });
 function paintTop(){
-  const cur = !$('m-news').hidden ? 'news' : !$('m-signals').hidden ? 'signals' : !$('m-results').hidden ? 'results' : 'chart';
+  const cur = !$('m-levels').hidden ? 'levels' : !$('m-news').hidden ? 'news' : !$('m-signals').hidden ? 'signals' : 'chart';
   document.querySelectorAll('#hnav [data-top]').forEach(b => b.setAttribute('aria-current', b.dataset.top === cur));
 }
-['m-news','m-signals','m-results'].forEach(id => new MutationObserver(paintTop).observe($(id), {attributes:true, attributeFilter:['hidden']}));
+['m-news','m-signals','m-levels'].forEach(id => new MutationObserver(paintTop).observe($(id), {attributes:true, attributeFilter:['hidden']}));
 
 /* ---- killzones, checklist, pre-trade reminder ---- */
 const KZ = [['Asian KZ',19,22],['London KZ',2,5],['New York KZ',7,10]];   // New York wall-clock hours (ICT convention)
