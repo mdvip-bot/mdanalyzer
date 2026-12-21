@@ -987,6 +987,9 @@ function atrOf(c, n=14){
   }
   return k ? sum/k : 1;
 }
+/* stop loss limits in pips: [minimum, maximum]. XAUUSD 50 pips = $5 */
+const SL_PIPS = {XAUUSD:[20,50]};
+const SIG_TF = '15m', SIG_SWING = 3;   // the shared signal is always built with these, never with a member's own settings
 function analyze(c, L, price, opt){
   const out = {trend:0, breaks:[], obs:[], fvgs:[], liq:[], sr:[], cons:[], atr:atrOf(c), idea:null, why:''};
   const n = c.length;
@@ -1110,12 +1113,17 @@ function analyze(c, L, price, opt){
   const zones = [...out.obs.map(z => ({...z, kind:'order block'})), ...out.fvgs.map(z => ({...z, kind:'FVG'}))]
     .filter(z => z.dir === d && (d > 0 ? z.top < price : z.bottom > price))
     .sort((x,y) => d > 0 ? y.top-x.top : x.bottom-y.bottom);
-  const z = zones[0];
-  if(!z || Math.abs((d > 0 ? z.top : z.bottom) - price) > atr*8){
-    out.why = `No ${d>0?'bullish':'bearish'} zone close enough for a pullback entry. Wait.`; return out;
-  }
+  // small stop only: take the nearest zone whose stop fits inside the limit
+  const [minSL, maxSL] = SL_PIPS[cfg.pid] || [0, Infinity];
+  const stopOf = q => {
+    const e = d > 0 ? q.top : q.bottom, raw = d > 0 ? q.bottom - atr*0.25 : q.top + atr*0.25;
+    return e - d*Math.max(Math.abs(e-raw), minSL*cfg.pip);
+  };
+  const z = zones.find(q => { const e = d > 0 ? q.top : q.bottom;
+    return Math.abs(e-price) <= atr*8 && Math.abs(e-stopOf(q)) <= maxSL*cfg.pip + 1e-9; });
+  if(!z){ out.why = `No ${d>0?'bullish':'bearish'} zone with a small enough stop loss. Wait.`; return out; }
   const entry = d > 0 ? z.top : z.bottom;
-  const stop = d > 0 ? z.bottom - atr*0.25 : z.top + atr*0.25;
+  const stop = stopOf(z);
   const risk = Math.abs(entry-stop);
   // Confirmations: the more of them agree, the further the targets may go (never beyond 1:4)
   const rc = c.slice(-100), mid = (Math.max(...rc.map(k => k.h)) + Math.min(...rc.map(k => k.l)))/2;
@@ -1136,20 +1144,12 @@ function analyze(c, L, price, opt){
     ...out.sr.filter(l => l.dir === -d).map(l => ({p:l.p - d*pad, src:l.res ? 'resistance' : 'support'}))
   ];
   const pick = (lo, hi) => pool.filter(x => R(x.p) >= lo && R(x.p) <= hi).sort((x,y) => R(x.p)-R(y.p))[0];
-  let t1, t2, p1, p2, s1, s2;
-  if(cfg.tpPips){
-    // pip based targets: TP1 at least [0] pips, TP2 about [1] pips. A market level in that zone is used, otherwise the exact pip distance.
-    const [a, b] = cfg.tpPips, D = p => (p - entry)*d/cfg.pip;
-    const near = (lo, hi) => pool.filter(x => D(x.p) >= lo && D(x.p) <= hi).sort((x,y) => D(x.p)-D(y.p))[0];
-    t1 = near(a, a+30); p1 = t1 ? t1.p : entry + d*a*cfg.pip; s1 = t1 ? t1.src : a + ' pips';
-    t2 = near(b, b+30); p2 = t2 ? t2.p : entry + d*b*cfg.pip; s2 = t2 ? t2.src : b + ' pips';
-  }else{
-    t1 = pick(1.5, cap-1); p1 = t1 ? t1.p : entry + d*risk*2; s1 = t1 ? t1.src : '1:2 default';
-    t2 = pick(R(p1)+.75, cap); p2 = t2 ? t2.p : entry + d*risk*cap; s2 = t2 ? t2.src : '1:' + cap + ' max';
-  }
+  // TP1 is never closer than 1:2; TP2 is at least one more R further
+  const t1 = pick(2, cap-1), p1 = t1 ? t1.p : entry + d*risk*2, s1 = t1 ? t1.src : '1:2';
+  const t2 = pick(R(p1)+.75, cap), p2 = t2 ? t2.p : entry + d*risk*Math.max(cap, R(p1)+1), s2 = t2 ? t2.src : 'extended target';
   const r2 = v => Math.round(v*10**DP)/10**DP;
   out.idea = {dir:d, entry:r2(entry), stop:r2(stop), tp1:r2(p1), tp2:r2(p2), rr:R(p1), kind:z.kind,
-    conf, score, cap, mode:cfg.tpPips ? 'pips' : 'rr', src1:s1, src2:s2,
+    conf, score, cap, mode:'rr', src1:s1, src2:s2,
     pips1:Math.round(Math.abs(p1-entry)/cfg.pip*10)/10, pips2:Math.round(Math.abs(p2-entry)/cfg.pip*10)/10};
   return out;
 }
@@ -1668,7 +1668,7 @@ function marketCtx(t){
 }
 function analysisOpts(t){
   const ob = LV('ob').in, fv = LV('fvg').in, lq = LV('liq').in, sr = LV('sr').in, cs = LV('cons').in;
-  return {obMax:+ob.max, fvgMin:+fv.min, fvgMax:+fv.max, liqMax:+lq.max, liqTol:+lq.tol, srTouch:+sr.touch, srMax:+sr.max, consMin:+cs.min, consRange:+cs.range, consMax:+cs.max, ...marketCtx(t), pip:pipOf(PID), tpPips:TP_PIPS[PID] || null};
+  return {obMax:+ob.max, fvgMin:+fv.min, fvgMax:+fv.max, liqMax:+lq.max, liqTol:+lq.tol, srTouch:+sr.touch, srMax:+sr.max, consMin:+cs.min, consRange:+cs.range, consMax:+cs.max, ...marketCtx(t), pip:pipOf(PID), pid:PID};
 }
 let candles = [], gen = 0, activeSource = null, lastOk = 0, result = null, failStreak = 0;
 /* Signal time (ms): while a signal is loaded on the chart, Auto Analyze reads the market as it was when that signal was published */
@@ -2240,6 +2240,7 @@ function runAnalysis(){
     // closed candles only: everything before candle k, exactly what the analyzer could see at signal time
     result = analyze(candles.slice(0,k), +prefs.swing, candles[k].o, analysisOpts(candles[k].t));
     if(!anaMiss && k < candles.length - 1){ result.cut = k; result.cutT = candles[k].t; }
+    result.idea = null; result.why = 'No active signal right now. Every member sees a signal here as soon as one is generated.';
     if(sharedSig && sharedSig.pid === PID && autoLive(sharedSig)) result.idea = {dir:sharedSig.dir, entry:sharedSig.entry, stop:sharedSig.stop, tp1:sharedSig.tp1, tp2:sharedSig.tp2, kind:sharedSig.kind || 'zone', locked:true, mode:'rr'};
   }
   renderAnalysis(); draw();
@@ -3251,7 +3252,7 @@ function startWatchers(){
     checkExpiry();
     if(!$('m-acct').hidden) renderAcct();
     syncCheckin();
-    if(vipKey() !== was){ renderSignals(); renderNotifs(); paintPush(); reconcileLoadedSignal(); }
+    if(vipKey() !== was){ catchUpTp(); renderSignals(); renderResults(); renderNotifs(); paintPush(); reconcileLoadedSignal(); }
   }, e => console.warn('User listener', e));
   unsubNotif = Fs.onSnapshot(Fs.query(Fs.collection(fbDb,'notifications'), Fs.orderBy('createdAt','desc'), Fs.limit(50)), snap => {
     const first = notifFirst; notifFirst = false; notifErr = '';
@@ -3388,7 +3389,7 @@ function startSignals(){
         if(!s || !o || s.st === o.st || !(s.st === 'tp1' || s.st === 'tp2' || s.st === 'sl' || s.st === 'be')) return;
         signalEvent(s.st === 'be' ? 'behit' : s.st, s, s.id+':'+s.st+(s.st === 'be' ? 'hit' : ''));
       });
-      sigFirst = false; renderSignals(); sigFlash.clear();
+      sigFirst = false; catchUpTp(); renderSignals(); renderResults(); sigFlash.clear();
     }, e => {
       sigState = 'error';
       sigErr = e.code === 'permission-denied'
@@ -3587,8 +3588,11 @@ const EVT = {
   sl:['Stop loss hit','The stop loss was hit.','SL'],
   be:['Move SL to break-even','Price is +' + BE_PIPS + ' pips in profit. Move your stop loss to the entry price to protect the trade.','BE']
 };
+/* Profit of a signal that hit TP1 / TP2, in pips (entry to the level that was hit) */
+const tpPips = (s, lvl) => { const t = lvl === 'tp2' && s.tp2 ? s.tp2 : s.tp1;
+  return s && s.entry && t && s.pid ? Math.round(Math.abs(t - s.entry) / pipOf(s.pid) * 10) / 10 : 0; };
 const evKey = () => 'sigEv.' + (user ? user.uid : '');
-const evText = ev => { const x = EVT[ev.type] || ['Signal update','','']; return {title:x[0] + ' · ' + ev.pair + ' ' + ev.dir, text:x[1], tag:x[2]}; };
+const evText = ev => { const x = EVT[ev.type] || ['Signal update','','']; return {title:x[0] + ' · ' + ev.pair + ' ' + ev.dir, text:(ev.pips ? 'Profit +' + ev.pips + ' pips. ' : '') + x[1], tag:x[2]}; };
 const chartSig = () => ({chart:true, id:'chart' + trade.placed, pair:PAIR[1], dir:trade.dir > 0 ? 'BUY' : 'SELL'});
 async function systemEventAlert(ev){   // phone / desktop notification while the tab is hidden
   try{
@@ -3602,12 +3606,13 @@ async function systemEventAlert(ev){   // phone / desktop notification while the
 function signalEvent(type, sig, key, recordOnly){
   if(user && evDocs.some(e => e.key === key)) return false;
   const ev = {key, type, pair:sig.pair, dir:sig.dir, sigId:sig.chart ? '' : sig.id, ms:Date.now(), read:false};
+  if(!sig.chart && (type === 'tp1' || type === 'tp2' || type === 'tp')){ const pp = tpPips(sig, type); if(pp) ev.pips = pp; }
   if(user){
     evDocs = [ev, ...evDocs].slice(0, 100); store.set(evKey(), evDocs); renderNotifs();
     const b = $('bellBtn'); b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring');
   }
   if(!recordOnly){
-    toast(evText(ev).title, 7000);
+    toast(evText(ev).title + (ev.pips ? ' · +' + ev.pips + ' pips' : ''), 7000);
     if(type === 'tp1' || type === 'tp2' || type === 'tp') tpSound(key, type === 'tp' ? 'tp1' : type); else if(type !== 'missed') alertSound('sig');
   }
   systemEventAlert(ev);
@@ -3629,6 +3634,14 @@ function simSignal(s){
     if(was !== 'pending') mfe = Math.max(mfe, (t.dir > 0 ? c.h - t.entry : t.entry - c.l)/pip);
   }
   return {status:t.status, mfe};
+}
+/* Admin marked TP1 / TP2 while this member was away: add the alert (with profit) once, when they come back */
+function catchUpTp(){
+  if(!user || sigState !== 'live' || !isVipActive()) return;
+  for(const s of sigDocs){
+    if((s.st !== 'tp1' && s.st !== 'tp2') || !s.edAt || Date.now() - s.edAt > 864e5) continue;
+    signalEvent(s.st, s, s.id + ':' + s.st, true);
+  }
 }
 let beAt = 0;
 function checkBE(){   // runs with every price update; looks at the active signals of the pair on the chart
@@ -3736,6 +3749,11 @@ function resItems(){
     add({...d, status: d.done ? d.status : live ? 'running' : 'expired', doneAt: d.done ? d.doneAt : live ? 0 : d.createdMs + AUTO_MAX_H*36e5});
     histOf(d).forEach(h => add({...h, pid: h.pid || d.pid}));
   }
+  for(const s of sigDocs){   // signals published by the team that reached TP1 / TP2
+    if(s.st !== 'tp1' && s.st !== 'tp2') continue;
+    add({pid:s.pid, pair:s.pair, dir:s.dir, tf:s.tf, entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2,
+      status: s.st === 'tp2' ? 'tp2' : 'tp', createdMs:s.ms, doneAt:s.edAt || s.ms, pips:tpPips(s, s.st)});
+  }
   return out.sort((x, y) => y.createdMs - x.createdMs);
 }
 function resCard(x){
@@ -3748,6 +3766,7 @@ function resCard(x){
   const lvl = (k, v, cls) => { const d = el('div', 'lvl ' + cls); d.append(el('span', '', k), el('b', '', fv(v, x.pid))); return d; };
   lv.append(lvl('Entry', x.entry, ''), lvl('Stop loss', x.stop, 'sl'), lvl('TP1', x.tp1, 'tp'));
   if(x.tp2) lv.append(lvl('TP2', x.tp2, 'tp'));
+  if(x.pips){ const d = el('div', 'lvl tp'); d.append(el('span', '', 'Profit'), el('b', '', '+' + x.pips + ' pips')); lv.append(d); }
   const foot = el('div', 'sigfoot');
   foot.append(el('span', 'muted small', 'Generated ' + fmtTime(x.createdMs)));
   if(x.doneAt) foot.append(el('span', 'muted small', 'Closed ' + fmtTime(x.doneAt)));
@@ -3865,6 +3884,19 @@ async function resolveShared(force){
     return !!ok;
   }catch(e){ console.warn('autoSignal resolve', e); return false; }
 }
+/* Same inputs for everyone: fixed timeframe, swing, default tool settings, fixed source order, no price offset */
+async function sharedIdea(){
+  const list = pairOrder().slice().sort((a,b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const off = Number(prefs.offset) || 0;
+  for(const src of list){
+    try{
+      const c = (await klines(src, SIG_TF, 1000)).map(k => ({t:k.t, o:k.o-off, h:k.h-off, l:k.l-off, c:k.c-off}));
+      const last = c[c.length-1];
+      return analyze(c.slice(0,-1), SIG_SWING, last.o, {...marketCtx(last.t), pip:pipOf(PID), pid:PID});
+    }catch(e){ console.warn('shared signal feed', src, e); }
+  }
+  return null;
+}
 async function shareAutoSignal(){
   if(!fb || !user || !result) return;
   let prev = '';
@@ -3874,7 +3906,13 @@ async function shareAutoSignal(){
     runAnalysis();
     if(!result) return;
   }
-  const i = result.idea, pid = PID;
+  const pid = PID;
+  let i = result.idea;
+  if(!i){
+    const made = await sharedIdea();
+    if(pid !== PID) return;
+    i = made && made.idea;
+  }
   if(!i){ toast('No confirmed setup on ' + PAIR[1] + ' right now, so no signal was generated.', 6000); return; }
   if(!i.locked && i.score < AUTO_MIN_CONF){ toast('Only ' + i.score + ' of ' + i.conf.length + ' confirmations. A signal needs at least ' + AUTO_MIN_CONF + ', so none was generated.', 7000); return; }
   const ref = fb.Fs.doc(fbDb, 'autoSignals', pid), now = Date.now();
@@ -3884,7 +3922,7 @@ async function shareAutoSignal(){
       if(d && autoLive(d)) return {sg:d, mine:false};
       if(i.locked) return {sg:null};
       const hist = d && !d.done && d.createdMs ? histAdd(d, 'expired', now) : histOf(d);
-      const nd = {pid, pair:PAIR[1], dir:i.dir, tf:prefs.frame, entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, kind:i.kind, score:i.score, createdMs:now, by:user.uid, done:false, status:'active', history:hist};
+      const nd = {pid, pair:PAIR[1], dir:i.dir, tf:SIG_TF, entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, kind:i.kind, score:i.score, createdMs:now, by:user.uid, done:false, status:'active', history:hist};
       tx.set(ref, nd);
       return {sg:nd, mine:true};
     });
