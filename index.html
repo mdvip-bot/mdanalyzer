@@ -66,6 +66,11 @@
   .hnav button:hover{background:var(--raise);color:var(--ink)}
   .hnav button[aria-current="true"]{background:var(--tint);color:var(--blue2)}
   .hright{display:flex;justify-content:flex-end;align-items:center;gap:8px;min-width:0;position:relative}
+  /* VIP members: softly tinted top bar + badge */
+  body.is-vip header{background:linear-gradient(90deg,rgba(254,249,231,.92),rgba(239,246,255,.9) 55%,rgba(254,249,231,.92));border-bottom-color:rgba(217,119,6,.28)}
+  .vbadge{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:linear-gradient(135deg,#fde68a,#fbbf24);color:#78350f;font-size:11.5px;font-weight:800;letter-spacing:.04em;white-space:nowrap;box-shadow:0 1px 3px rgba(180,83,9,.25)}
+  .vbadge[hidden]{display:none}
+  @media (max-width:560px){ .vbadge{padding:3px 8px;font-size:10.5px} }
   #vipCd{padding:4px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
   @media (max-width:760px){ #vipCd{position:absolute;top:100%;right:0;z-index:40;font-size:11px;padding:2px 8px} }
   .hbtn{border-color:var(--line);min-height:32px;padding:4px 10px;white-space:nowrap;background:#fff}
@@ -506,7 +511,7 @@
     /* the chart fills the screen between the top bars and the tab bar. svh = small viewport height, so it never
        resizes when the browser toolbar or keyboard moves. 240px = header + two toolbar rows + clock line + tab bar */
     .cbody{flex:0 0 auto;height:clamp(300px,calc(100vh - 240px),900px);
-      height:clamp(300px,calc(100svh - 240px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),900px)}
+      height:clamp(300px,calc(100svh - 284px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),900px)}
     #chartArea.max .cbody{flex:1 1 0;height:auto}
   }
   @media (max-height:500px) and (orientation:landscape){
@@ -570,6 +575,27 @@
   #m-levels input[type=checkbox]{width:18px;height:18px;min-width:0;min-height:0;flex:0 0 18px;margin:0;padding:0}
   .klf label{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0}
   .klf{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:12px}
+  /* ---- mobile nav fix ---- */
+  .hright .vbadge,.hright #vipCd{display:none}
+  #menuVip{display:none}
+  #menuVip:not([hidden]){display:block;margin-top:4px;padding:10px 12px;border-radius:9px;background:#fef3c7;color:#78350f;font-weight:800;text-decoration:none}
+  body.is-vip #acctBtn.acct{border:2px solid #f59e0b}
+  #vipPop{position:fixed;z-index:105;padding:5px 10px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:11.5px;font-weight:700;white-space:nowrap}
+  #m-news,#m-signals,#m-levels{top:var(--hh,54px)}
+  /* every device: no sideways scroll, media fits, notches respected */
+  html,body{max-width:100%;overflow-x:hidden}
+  img,video,iframe{max-width:100%}
+  header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+  .mbox{min-width:0;overflow-wrap:anywhere}
+  @media (max-width:360px){ header .hnav button{font-size:12px} .brand{font-size:12px} .modal{padding:8px} .mbox{padding:12px} }
+  @media (max-width:900px) and (min-height:501px), (max-width:600px){
+    header{grid-template-columns:minmax(0,1fr) auto;height:auto;padding:5px 10px;row-gap:4px}
+    header .brand{grid-area:1/1}
+    header .hright{grid-area:1/2}
+    header .hnav{grid-area:2/1/3/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+    header .hnav button{min-height:40px;padding:4px 2px;font-size:13px;white-space:nowrap}
+    #m-news,#m-signals,#m-levels{bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
+  }
 </style>
 </head>
 <body class="panel-closed">
@@ -579,7 +605,7 @@
   <nav class="hnav" id="hnav" aria-label="Primary">
     <button data-top="chart" aria-current="true">Chart</button><button data-top="signals">Signals<i class="nd" id="sigDot" hidden></i></button><button data-top="levels">Key Levels</button><button data-top="news">News</button>
   </nav>
-  <div class="hright"><button class="hbtn bell" id="bellBtn" aria-label="Notifications" aria-haspopup="dialog" title="Notifications" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7.5 2 7.5H4S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i class="bdg" id="bellBdg" hidden>0</i></button><button type="button" id="vipCd" hidden title="Time left on your VIP membership"></button><button class="hbtn login" id="acctBtn">Log In</button></div>
+  <div class="hright"><span class="vbadge" id="vipBadge" hidden title="You are a VIP member">★ VIP Member</span><button class="hbtn bell" id="bellBtn" aria-label="Notifications" aria-haspopup="dialog" title="Notifications" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7.5 2 7.5H4S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i class="bdg" id="bellBdg" hidden>0</i></button><button type="button" id="vipCd" hidden title="Time left on your VIP membership"></button><button class="hbtn login" id="acctBtn">Log In</button></div>
 </header>
 <div class="sub" id="sub" hidden>
   <button class="hbtn pairb" id="pairBtn" hidden aria-haspopup="dialog" title="Choose pair">XAU/USD ▾</button>
@@ -662,9 +688,7 @@
         <label class="wide">Price source<select id="source"><option value="auto">Auto</option><option value="xau">XAUUSDT · Binance Futures</option><option value="bybit">XAUTUSDT · Bybit</option><option value="okx">XAUT/USDT · OKX</option><option value="paxg">PAXG/USDT · Binance (gold token)</option><option value="kraken">PAXG/USD · Kraken (gold token)</option></select></label>
         <label class="wide">Broker price offset ($) — broker price minus chart price<input id="offset" inputmode="text"></label>
         <label class="wide">Match to real price — type the price your broker shows right now<span style="display:flex;gap:6px"><input id="realPx" inputmode="decimal" placeholder="e.g. 3706.00" style="flex:1"><button class="btn blue" id="matchPx" type="button">Match</button></span></label>
-        <label class="wide">Twelve Data API key (free) — makes XAU/USD match true spot<input id="tdKey" type="password" autocomplete="off" placeholder="Free key from twelvedata.com"></label>
         <div class="checks wide" style="grid-template-columns:1fr;margin:0"><label><input type="checkbox" id="autoPng">Auto-download PNG after Auto Analyze</label></div>
-        <p class="muted small wide" style="grid-column:1/-1">The key is stored only in this browser. With a key, the chart keeps its live feed and re-syncs to true XAU/USD spot every 2 minutes (well inside the free plan's 800 requests a day).</p>
       </div>
     </div>
 
@@ -758,7 +782,7 @@
 <div class="modal" id="m-pairs" hidden><div class="mbox" role="dialog" aria-label="Pairs and watchlist">
   <div class="mhead"><b>Pairs &amp; watchlist</b><button class="btn" data-close aria-label="Close">✕</button></div>
   <input id="pairQ" placeholder="Search EUR, JPY, gold…" autocomplete="off"><div id="pairList"></div>
-  <p class="muted small" style="margin-top:10px">★ pins a pair to the quick bar. “key” pairs need a free Twelve Data API key (Analyze → Data). Others stream keyless from exchange feeds.</p></div></div>
+  <p class="muted small" style="margin-top:10px">★ pins a pair to the quick bar.</p></div></div>
 <div class="modal" id="m-signals" hidden><div class="mbox sigbox" role="dialog" aria-label="Signals">
   <div class="mhead"><b>Signals</b><button class="btn" data-close aria-label="Close">✕</button></div>
   <div class="sigmeta"><span class="live"><i class="dot" id="sigLiveDot"></i><span id="sigLive">Connecting…</span></span>
@@ -808,6 +832,7 @@
   <button type="button" role="menuitem" id="menuAcct">Account</button>
   <button type="button" role="menuitem" id="menuRes">Results</button>
   <button type="button" role="menuitem" id="menuSet">Settings</button>
+  <a id="menuVip" role="menuitem" href="vip.html" hidden>★ VIP Member</a>
 </div>
 <div class="modal" id="m-set" hidden><div class="mbox" role="dialog" aria-label="Settings">
   <div class="mhead"><div class="sethead"><button class="btn" type="button" id="setBack" aria-label="Back to Settings" hidden>←</button><b id="setTitle">Settings</b></div><button class="btn" data-close aria-label="Close">✕</button></div>
@@ -1138,10 +1163,13 @@ function tradeSide(entry, stop, tp1, tp2, tp3){
   if(tp3 > 0 && (tp3-(tp2 > 0 ? tp2 : tp1))*dir <= 0) return {error:`TP3 must be further than TP2.`};
   return {dir};
 }
+const ENTRY_BUF_PIPS = 3;   // XAUUSD: 3 pips = $0.30
 /* Advance a trade's status with one price range. Stop wins if both could have been hit. */
 function stepTrade(t, high, low, ct){
   if(t.status === 'pending'){
-    if(!(t.fromAbove ? low <= t.entry : high >= t.entry)){
+    // the entry counts as filled only if price goes ENTRY_BUF_PIPS past it (covers broker spread); a near touch is not a fill
+    const buf = pipOf(PID) * ENTRY_BUF_PIPS;
+    if(!(t.fromAbove ? low <= t.entry - buf : high >= t.entry + buf)){
       // price ran to TP1 without ever touching the entry: the entry is missed and the signal is closed
       if(t.dir > 0 ? high >= t.tp1 : low <= t.tp1){ t.status = 'missed'; return true; }
       return false;
@@ -1707,7 +1735,7 @@ async function loadChart(){
   candles = []; result = null; activeSource = null; failStreak = 0; draw(); renderAnalysis(); paintFeed();
   message('Loading live '+PAIR[1]+' candles…');
   const list = pairOrder();
-  if(!list.length){ message(PAIR[1]+' needs a data key.', null, 'No free keyless feed covers this pair. Add a free Twelve Data API key (Analyze → Data) to load it.'); paintFeed(); return; }
+  if(!list.length){ message(PAIR[1]+' is not available.', null, 'No free keyless feed covers this pair. This pair is not available right now.'); paintFeed(); return; }
   // ask every source at once. The first one that answers wins; a higher-priority source only gets a short grace period
   const results = new Array(list.length);
   const jobs = list.map((src,i) => klines(src, interval, 1000).then(rows => ({src, rows}), error => ({src, error})));
@@ -1732,7 +1760,6 @@ async function loadChart(){
     await backfillSignal(mine); if(mine !== gen) return;
     resetView(); message(''); replayTrade(); applySigPending(); runAnalysis(); focusSignal(); paintFeed(); draw();
     calibrate(true); resolveShared(true);
-    if(PID === 'XAUUSD' && !prefs.key && !keyHinted){ keyHinted = true; toast('For true XAU/USD spot, add a free Twelve Data key in Analyze → Data.', 6000); }
     return;
   }
   const fails = results.filter(r => r && r.error).map(r => SOURCES[r.src].name+': '+r.error.message);
@@ -2666,6 +2693,7 @@ const FIREBASE_CONFIG = {
 };
 const FB_BASE = 'https://www.gstatic.com/firebasejs/10.14.1/';
 let fb = null, fbAuth = null, fbDb = null, fbErr = '', signupName = '', firstAuth = true;
+let sess = null;   // session-manager.js
 let user = null, acctData = null, pendingAuto = false, amode = 'in';
 const wasAuto = !!prefs.auto;      // restore Auto Analyze after the saved login is recognised (no credit used)
 const CRED0 = 1;   // free Auto Analyze runs for a standard member
@@ -2777,11 +2805,13 @@ function fbMessage(e){
 }
 async function onUser(u){
   if(!u){
-    stopWatchers(); user = null; acctData = null; evDocs = []; paintAcct(); renderNotifs(); startSignals();
+    sess.stopSession(); stopWatchers(); user = null; acctData = null; evDocs = []; paintAcct(); renderNotifs(); startSignals();
     if(!firstAuth) setAuto(false); firstAuth = false; return;
   }
   user = {uid:u.uid, email:u.email || '', name:u.displayName || signupName || (u.email || 'Trader').split('@')[0], provider:provId(u)};
-  await loadAcct(); checkExpiry(); trackLogin(); paintAcct(); closeM('m-auth');
+  await loadAcct(); checkExpiry(); trackLogin();
+  // single-session control: a kicked device must not mark the new one offline
+  sess.startSession({auth:fbAuth, db:fbDb, user:u, onKick:() => { offlineSent = true; closeM('m-acct'); }}); paintAcct(); closeM('m-auth');
   loadLocalRead(); startWatchers(); startAutoWatch(); startSignals();
   if(firstAuth){ firstAuth = false; if(wasAuto) setAuto(true); }
   else toast('Signed in as '+user.name);
@@ -2793,6 +2823,12 @@ async function onUser(u){
 (async () => {
   try{
     const [A, Au, Fs, An] = await Promise.all(['app','auth','firestore','analytics'].map(m => import(FB_BASE+'firebase-'+m+'.js')));
+    // session control must never block sign-in: if the file fails to load, carry on without it
+    sess = await import('./session-manager.js').catch(e => {
+      console.error('session-manager.js did not load; single-session control is OFF', e);
+      const skip = () => {};
+      return {prepareLogin:skip, startSession:skip, stopSession:skip, endSession:skip};
+    });
     const app = A.initializeApp(FIREBASE_CONFIG);
     fbAuth = Au.getAuth(app); fbDb = Fs.getFirestore(app); fb = {A, Au, Fs, An};
     An.isSupported().then(ok => { if(ok) An.getAnalytics(app); }).catch(() => {});   // analytics only works on http(s)
@@ -2813,6 +2849,7 @@ $('authForm').onsubmit = async e => {
   if(pw.length < 6) return msg('Use a password of at least 6 characters.');
   if(amode === 'up' && pw !== f.pw2.value) return msg('Passwords do not match.');
   $('authGo').disabled = true; msg('');
+  sess.prepareLogin();
   try{
     if(amode === 'up'){
       signupName = name;
@@ -2830,6 +2867,7 @@ document.querySelectorAll('[data-soc]').forEach(b => b.onclick = async () => {
   const provider = b.dataset.soc === 'Google' ? new fb.Au.GoogleAuthProvider() : new fb.Au.FacebookAuthProvider();
   if(b.dataset.soc === 'Google') provider.setCustomParameters({prompt:'select_account'});
   msg('');
+  sess.prepareLogin();
   try{ await fb.Au.signInWithPopup(fbAuth, provider); }
   catch(err){
     // popup blocked / unsupported (some mobile and in-app browsers): fall back to a full-page redirect
@@ -2839,7 +2877,7 @@ document.querySelectorAll('[data-soc]').forEach(b => b.onclick = async () => {
     msg(fbMessage(err)); toast(fbMessage(err), 6000);
   }
 });
-$('signOut').onclick = async () => { try{ await markOffline(); }catch{} try{ await fb.Au.signOut(fbAuth); }catch{} closeM('m-acct'); toast('Signed out.'); };
+$('signOut').onclick = async () => { try{ await markOffline(); }catch{} sess?.endSession(); try{ await fb.Au.signOut(fbAuth); }catch{} closeM('m-acct'); toast('Signed out.'); };
 /* ================= VIP status, presence tracking, Signals and Notifications ================= */
 var sigPending = null;   // var on purpose: loadChart() may read it before this line has run
 let idTok = '', offlineSent = false, expSent = '', hbT = null, expT = null, pendingSignals = false;
@@ -2941,6 +2979,7 @@ function renderVip(){
   if(st) rows.push(row('VIP started', fmtDate(st)));
   if(ex) rows.push(row(active ? 'VIP expires' : 'VIP expired on', fmtDate(ex) + (active ? ' · '+Math.max(0, Math.ceil((ex-now)/864e5))+' day(s) left' : '')));
   else if(active) rows.push(row('VIP expires', 'No expiry date'));
+  if(active && ex){ const m = Math.max(0, Math.ceil((ex-now)/6e4)); rows.push(row('Time left', Math.floor(m/60) + 'h ' + (m%60) + 'm')); }
   rows.push(el('p','muted small', active ? 'VIP unlocks full signals and targeted updates.' : expired ? 'Your VIP access has ended. Your credits and history are kept. Tap Upgrade to VIP to renew.' : 'VIP unlocks full signals and targeted updates. Tap Upgrade to VIP to get access.'));
   $('vipRows').replaceChildren(...rows);
 }
@@ -3621,6 +3660,7 @@ function notifMatches(n){
   if(!user) return false;
   if(n.targetMode === 'all') return true;
   if(n.targetMode === 'selected_vip') return isVipActive() && Array.isArray(n.targetUids) && n.targetUids.includes(user.uid);
+  if(n.targetMode === 'selected_user') return Array.isArray(n.targetUids) && n.targetUids.includes(user.uid);
   return false;
 }
 function isRead(n){
@@ -4082,9 +4122,12 @@ function vipTick(){
   const vip = isVipActive(), left = vip && toMs(acctData.vipExpiresAt) ? toMs(acctData.vipExpiresAt) - Date.now() : 0;
   const box = $('vipCd'), show = left > 0;
   box.hidden = !show;
+  $('menuVip').hidden = !vip;
+  $('vipBadge').hidden = !vip; document.body.classList.toggle('is-vip', vip);
   if(show){
     const t = Math.ceil(left/1000), p = n => String(n).padStart(2,'0');
     box.textContent = left > 864e5 ? 'VIP ' + Math.floor(t/3600) + 'h left' : 'VIP ' + p(Math.floor(t/3600)) + ':' + p(Math.floor(t/60)%60) + ':' + p(t%60);
+    vipRemind(box.textContent.replace('VIP ', ''));
   }
   if(vip !== vipWas){
     vipWas = vip;
@@ -4092,7 +4135,17 @@ function vipTick(){
     renderResults();
   }
 }
-$('vipCd').onclick = () => { location.href = VIP_URL; };
+/* small reminder under the account icon, once every 30 minutes */
+function vipRemind(text){
+  if(document.hidden || !user) return;
+  let last = 0; try{ last = +localStorage.getItem('vipPopAt') || 0; }catch(e){}
+  if(Date.now() - last < 18e5) return;
+  try{ localStorage.setItem('vipPopAt', Date.now()); }catch(e){}
+  const r = $('acctBtn').getBoundingClientRect(), p = el('div', null, '★ VIP ends in ' + text.replace(' left',''));
+  p.id = 'vipPop'; p.setAttribute('role','status');
+  p.style.top = (r.bottom + 6) + 'px'; p.style.right = Math.max(8, document.documentElement.clientWidth - r.right) + 'px';
+  document.body.append(p); setTimeout(() => p.remove(), 6000);
+}
 setInterval(vipTick, 1000);
 
 /* ---- top navigation: Chart, Signals and News ---- */
@@ -4110,6 +4163,12 @@ function paintTop(){
   document.querySelectorAll('#hnav [data-top]').forEach(b => b.setAttribute('aria-current', b.dataset.top === cur));
 }
 ['m-news','m-signals','m-levels'].forEach(id => new MutationObserver(paintTop).observe($(id), {attributes:true, attributeFilter:['hidden']}));
+
+/* keep the overlays below the top bar, and close them when the bottom bar is used */
+const hdr = document.querySelector('header');
+const setHH = () => document.documentElement.style.setProperty('--hh', hdr.getBoundingClientRect().bottom + 'px');
+new ResizeObserver(setHH).observe(hdr); addEventListener('resize', setHH); setHH();
+document.querySelector('nav.mobile').addEventListener('click', () => ['m-news','m-signals','m-levels','m-notif','m-results'].forEach(closeM));
 
 /* ---- killzones, checklist, pre-trade reminder ---- */
 const KZ = [['Asian KZ',19,22],['London KZ',2,5],['New York KZ',7,10]];   // New York wall-clock hours (ICT convention)
@@ -4180,8 +4239,7 @@ function exportPng(){
   }catch{ toast('Could not export the chart image.'); }
 }
 $('pngBtn').onclick = $('pngBtn2').onclick = exportPng;
-$('tdKey').value = prefs.key;
-$('tdKey').onchange = () => { prefs.key = $('tdKey').value.trim(); savePrefs(); paintSources(); loadChart(); };
+if(prefs.key){ prefs.key = ''; savePrefs(); }   // the key field was removed
 $('autoPng').checked = prefs.autoPng; $('autoPng').onchange = () => { prefs.autoPng = $('autoPng').checked; savePrefs(); };
 $('guard').checked = prefs.guard; $('guard').onchange = () => { prefs.guard = $('guard').checked; savePrefs(); };
 renderChk(); paintAcct(); paintKz(); renderPairSel(); setPair(prefs.pair, true);
