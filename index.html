@@ -1139,8 +1139,20 @@ function analyze(c, L, price, opt){
     out.why = `No ${d>0?'bullish':'bearish'} zone close enough for a pullback entry. Wait.`; return out;
   }
   const entry = d > 0 ? z.top : z.bottom;
-  const stop = d > 0 ? z.bottom - atr*0.25 : z.top + atr*0.25;
+  // Stop loss: stops cluster just past untouched swing highs / lows, and price often runs them before it turns.
+  // So the stop goes beyond the zone AND beyond any such pool within 1 ATR of it, plus a buffer for the sweep and spread.
+  const pools = (d > 0 ? lows : highs).filter(s => {
+    if(s.i < n-300) return false;
+    for(let k=s.i+1;k<n;k++) if(d > 0 ? c[k].l < s.p : c[k].h > s.p) return false;
+    return true;
+  }).map(s => s.p).sort((x,y) => d*(y-x));      // nearest to the zone first
+  const zoneEdge = d > 0 ? z.bottom : z.top;
+  let edge = zoneEdge;
+  for(const p of pools){ const gap = (edge - p)*d; if(gap > 0 && gap <= atr) edge = p; }
+  const stop = edge - d*atr*0.35;
+  const stopSrc = edge === zoneEdge ? 'beyond the ' + z.kind : d > 0 ? 'below sell-side liquidity' : 'above buy-side liquidity';
   const risk = Math.abs(entry-stop);
+  if(risk > atr*4){ out.why = 'A safe stop behind liquidity is too far from the entry. Wait.'; return out; }
   // Confirmations: the more of them agree, the further the targets may go (never beyond 1:4)
   const rc = c.slice(-100), mid = (Math.max(...rc.map(k => k.h)) + Math.min(...rc.map(k => k.l)))/2;
   const other = z.kind === 'order block' ? out.fvgs : out.obs;
@@ -1163,7 +1175,8 @@ function analyze(c, L, price, opt){
   let t1, t2, p1, p2, s1, s2;
   if(cfg.tpPips){
     // pip based targets: TP1 at least [0] pips, TP2 about [1] pips. A market level in that zone is used, otherwise the exact pip distance.
-    const [a, b] = cfg.tpPips, D = p => (p - entry)*d/cfg.pip;
+    // a target is never closer than the stop
+    const a = Math.max(cfg.tpPips[0], Math.ceil(risk/cfg.pip)), b = Math.max(cfg.tpPips[1], a*2), D = p => (p - entry)*d/cfg.pip;
     const near = (lo, hi) => pool.filter(x => D(x.p) >= lo && D(x.p) <= hi).sort((x,y) => D(x.p)-D(y.p))[0];
     t1 = near(a, a+30); p1 = t1 ? t1.p : entry + d*a*cfg.pip; s1 = t1 ? t1.src : a + ' pips';
     t2 = near(b, b+30); p2 = t2 ? t2.p : entry + d*b*cfg.pip; s2 = t2 ? t2.src : b + ' pips';
@@ -1173,7 +1186,7 @@ function analyze(c, L, price, opt){
   }
   const r2 = v => Math.round(v*10**DP)/10**DP;
   out.idea = {dir:d, entry:r2(entry), stop:r2(stop), tp1:r2(p1), tp2:r2(p2), rr:R(p1), kind:z.kind,
-    conf, score, cap, mode:cfg.tpPips ? 'pips' : 'rr', src1:s1, src2:s2,
+    conf, score, cap, stopSrc, mode:cfg.tpPips ? 'pips' : 'rr', src1:s1, src2:s2,
     pips1:Math.round(Math.abs(p1-entry)/cfg.pip*10)/10, pips2:Math.round(Math.abs(p2-entry)/cfg.pip*10)/10};
   return out;
 }
@@ -1337,6 +1350,13 @@ function sessionState(c, now){
     if(now < end) return {open: now >= start, start, end};
   }
 }
+/* ---- MT5 broker feed: MDFeed.mq5 (running inside MetaTrader 5) writes the broker's own candles to Firebase Realtime Database.
+   Paste the database URL below (no trailing slash). While it is empty the old gold-token feeds are used. */
+const MT_DB = '';
+const mtState = {ts:0, open:null, seen:0};
+const mtOn = id => !!MT_DB && id === 'XAUUSD';
+const mtFresh = () => Date.now() - mtState.seen < 15000;
+const mtKnown = () => mtOn(PID) && mtState.open !== null && mtFresh();
 // Typical spot-gold week: Sun 18:00 to Fri 17:00 New York, daily break 17:00-18:00.
 function marketState(now){
   const p = partsIn(now, 'America/New_York');
@@ -1354,7 +1374,8 @@ function countdown(ms){
 
 function renderSessions(){
   const now = new Date();
-  const market = isCrypto(PID) ? 'open' : marketState(now);
+  let market = isCrypto(PID) ? 'open' : marketState(now);
+  if(mtKnown()) market = mtState.open ? 'open' : market === 'open' ? 'closed' : market;   // the broker decides (holidays, early close)
   const states = CENTRES.map(c => ({...c, ...sessionState(c, now)}));
   states.forEach(s => s.live = s.open && market === 'open');
 
@@ -1363,6 +1384,7 @@ function renderSessions(){
   $('mktText').textContent =
     market === 'weekend' ? 'Weekend close (scheduled)' :
     market === 'break' ? 'Daily break (scheduled)' :
+    market === 'closed' ? 'Market closed (MT5)' :
     'Open · ' + (active.join(' + ') || 'between sessions');
   $('mktText').title = 'Based on typical trading hours, not a broker status';
 
@@ -1635,6 +1657,19 @@ const GATE_TF = {'1m':'1m','5m':'5m','15m':'15m','1h':'1h','4h':'4h','1d':'1d','
 SOURCES.gate = {label:'XAUT/USDT · Gate.io', name:'Gate.io', hist:true,
   url:(i,n,e) => `https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=${SYM('gate')}&interval=${GATE_TF[i]}&limit=${Math.min(n,1000)}${e ? '&to='+Math.floor(e/1000) : ''}`,
   parse:j => { if(!Array.isArray(j)) throw new Error(j.message || 'bad reply'); return j.map(r => ({t:+r[0]*1000, o:+r[5], h:+r[3], l:+r[4], c:+r[2]})); }};
+SOURCES.mt = {label:'MT5 broker feed', name:'MT5', hist:false,
+  url:(i,n) => `${MT_DB}/mtfeed/${PID}/${n <= 5 ? 'live' : 'hist/'+i}.json`,
+  parse:j => {
+    const rows = j && (j.rows || (j.tf && j.tf[prefs.frame]));
+    if(!rows) throw new Error('MT5 feed has no data yet');
+    if(j.ts){
+      if(j.ts !== mtState.ts && (mtState.ts || Date.now() - j.ts < 60000)) mtState.seen = Date.now();
+      mtState.ts = j.ts;
+      if(mtState.open !== !!j.open){ mtState.open = !!j.open; setTimeout(renderSessions); }   // show open / closed at once
+    }
+    return rows.map(row5Arr);
+  }};
+const row5Arr = r => ({t:+r[0], o:+r[1], h:+r[2], l:+r[3], c:+r[4]});
 const ORDER = ['xau','bybit','okx','paxg','kraken','gate'];
 const prefs = Object.assign({frame:'15m', source:'auto', offset:0, pair:'XAUUSD', key:'', offs:{}, guard:true, autoPng:false, favs:['XAUUSD','EURUSD','GBPUSD','USDJPY'], auto:false, swing:3, ema:false,
   show:{structure:true, ob:true, fvg:true, liq:true, sr:true}, lay:{}}, store.get('prefs', {}));
@@ -1698,14 +1733,35 @@ let candles = [], gen = 0, activeSource = null, lastOk = 0, result = null, failS
 var anaAnchor = 0, anaMiss = false;
 try{ if(store.get('trade', null) && store.get('sigLink', '')) anaAnchor = +store.get('sigAnchor', 0) || 0; }catch(e){}   // survives a refresh while the signal is on the chart
 
+/* Push stream: Firebase sends each MT5 update the moment it is written, so the chart does not wait for the next 1 s poll */
+let mtES = null, mtPush = null, mtPushAt = 0;
+function mtStream(){
+  const want = mtOn(PID) && !document.hidden && typeof EventSource === 'function';
+  if(!want){ if(mtES){ mtES.close(); mtES = null; mtPush = null; } return; }
+  if(mtES && mtES.readyState !== 2) return;          // already connected, or reconnecting by itself
+  mtES = new EventSource(`${MT_DB}/mtfeed/XAUUSD/live.json`);
+  mtES.addEventListener('put', e => {
+    try{
+      const m = JSON.parse(e.data);
+      if(m.path === '/' && m.data){ mtPush = m.data; mtPushAt = Date.now(); poll(); }
+    }catch(err){ console.warn('mt stream', err); }
+  });
+}
+document.addEventListener('visibilitychange', mtStream);
+setInterval(mtStream, 3000);
 async function klines(src, interval, limit, end){
   const s = SOURCES[src], ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 9000);
   try{
     if(end && !s.hist) throw new Error('no history');
-    const res = await fetch(s.url(interval, limit, end), {signal:ctl.signal, cache:'no-store'});
-    if(!res.ok) throw new Error('HTTP '+res.status);
-    const off = Number(prefs.offset) || 0;
-    const rows = s.parse(await res.json())
+    let body;
+    if(src === 'mt' && limit <= 5 && mtPush && Date.now() - mtPushAt < 3000) body = mtPush;   // newest pushed update
+    else{
+      const res = await fetch(s.url(interval, limit, end), {signal:ctl.signal, cache:'no-store'});
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      body = await res.json();
+    }
+    const off = src === 'mt' ? 0 : Number(prefs.offset) || 0;   // broker prices are never shifted
+    const rows = s.parse(body)
       .filter(k => isFinite(k.t) && isFinite(k.c) && k.h > 0)
       .sort((a,b) => a.t-b.t).slice(-limit)
       .map(k => ({t:k.t, o:k.o+off, h:k.h+off, l:k.l+off, c:k.c+off}));
@@ -1795,7 +1851,7 @@ let calAt = 0, calBusy = false, keyHinted = false;
 /* Live candles come from a gold-token feed that sits a few dollars off spot. With a Twelve Data key we read true
    XAU/USD spot every 2 minutes and shift the whole chart to it, so the price follows real XAU/USD second by second. */
 async function calibrate(force){
-  if(calBusy || !prefs.key || PID !== 'XAUUSD' || prefs.source !== 'auto' || !activeSource || activeSource === 'td' || document.hidden || !candles.length) return;
+  if(calBusy || !prefs.key || PID !== 'XAUUSD' || prefs.source !== 'auto' || !activeSource || activeSource === 'td' || activeSource === 'mt' || document.hidden || !candles.length) return;
   if(!force && Date.now()-calAt < 120000) return;
   calBusy = true; calAt = Date.now();
   const mine = gen, ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
@@ -1817,7 +1873,7 @@ async function poll(){
   polling = true; if(activeSource === 'td') tdLast = Date.now();
   const mine = gen;
   try{
-    const rows = await klines(activeSource, prefs.frame, 3);
+    const rows = await klines(activeSource, prefs.frame, activeSource === 'mt' ? 5 : 3);
     if(mine !== gen) return;
     failStreak = 0;
     if(rows[0].t > candles[candles.length-1].t){ polling = false; return loadChart(); }  // gap: reload
@@ -1857,6 +1913,12 @@ function paintPrice(){
 }
 function paintFeed(){
   const live = activeSource && Date.now() - lastOk < (activeSource === 'td' ? 150000 : 15000);
+  if(activeSource === 'mt'){
+    const ok = mtFresh();
+    $('feedDot').className = 'dot ' + (ok && mtState.open ? 'on' : 'off');
+    $('feedText').textContent = (!ok ? 'STALE · MT5 feed offline · ' : mtState.open ? 'LIVE · ' : 'MARKET CLOSED · ') + srcLabel('mt');
+    return paintPrice();
+  }
   $('feedDot').className = 'dot ' + (live ? 'on' : 'off');
   $('feedText').textContent = !activeSource ? 'No data' :
     (live ? 'LIVE · ' : 'STALE · ') + srcLabel(activeSource) + (+prefs.offset ? ` · offset ${+prefs.offset > 0 ? '+' : ''}${+prefs.offset}` : '');
@@ -2312,6 +2374,7 @@ function ideaInfo(i){
   box.style.margin = '6px 0';
   box.append(row('Confirmations', i.score + ' / ' + i.conf.length + (i.mode === 'pips' ? '' : ' · max target 1:' + i.cap)));
   i.conf.forEach(c => box.append(el('div', c.ok ? 'up' : 'muted', (c.ok ? '✓ ' : '✗ ') + c.label)));
+  if(i.stopSrc) box.append(row('SL based on', i.stopSrc));
   box.append(row('TP1 based on', i.src1), row('TP2 based on', i.src2), row('TP1 / TP2 distance', i.pips1 + ' / ' + i.pips2 + ' pips'));
   return [box];
 }
@@ -2639,18 +2702,21 @@ SOURCES.td = {label:'Twelve Data', name:'Twelve Data', hist:true,
     if(j.status === 'error' || !Array.isArray(j.values)) throw new Error(j.message || 'bad reply');
     return j.values.map(v => ({t:Date.parse(v.datetime.length < 11 ? v.datetime+'T00:00:00Z' : v.datetime.replace(' ','T')+'Z'), o:+v.open, h:+v.high, l:+v.low, c:+v.close}));
   }};
-const srcLabel = s => SYM(s) + ' · ' + SOURCES[s].name + (PID === 'XAUUSD' && s !== 'td' ? ' (gold-token proxy)' : '');
+const srcLabel = s => s === 'mt' ? PAIR[1] + ' · MT5 broker price' : SYM(s) + ' · ' + SOURCES[s].name + (PID === 'XAUUSD' && s !== 'td' ? ' (gold-token proxy)' : '');
 function pairOrder(all){
+  if(mtOn(PID)) return ['mt'];   // never fall back to a proxy price once MT5 is configured
   const px = Object.keys(symMap());
   const hybrid = prefs.key && px.length && PID === 'XAUUSD' && prefs.source === 'auto';   // live ticks + spot calibration
   const ks = (hybrid ? [...px, 'td'] : [prefs.key && 'td', ...px]).filter(Boolean);
   return all || prefs.source === 'auto' || !ks.includes(prefs.source) ? ks : [prefs.source];
 }
 function paintSources(){
-  const names = {td:'Twelve Data (true spot, key)', xau:'Binance Futures', bybit:'Bybit', okx:'OKX', paxg:'Binance spot', kraken:'Kraken', gate:'Gate.io'};
+  const names = {mt:'MT5 broker', td:'Twelve Data (true spot, key)', xau:'Binance Futures', bybit:'Bybit', okx:'OKX', paxg:'Binance spot', kraken:'Kraken', gate:'Gate.io'};
   const ks = pairOrder(true), s = $('source');
+  // with the MT5 feed the price is the broker's own, so there is nothing to choose or adjust
+  for(const id of ['source','offset','realPx']) $(id).closest('label').style.display = mtOn(PID) ? 'none' : '';
   if(prefs.source !== 'auto' && !ks.includes(prefs.source)) prefs.source = 'auto';
-  s.replaceChildren(new Option('Auto','auto'), ...ks.map(k => new Option(SYM(k)+' · '+names[k], k)));
+  s.replaceChildren(new Option('Auto','auto'), ...ks.map(k => new Option((k === 'mt' ? PAIR[1] : SYM(k))+' · '+names[k], k)));
   s.value = prefs.source;
 }
 function setPair(id, init){
@@ -4113,7 +4179,7 @@ async function klCheck(pid){
     try{ PID = pid; PAIR = PAIRS.find(p => p[0] === pid); job = klines(src, '15m', 500); }finally{ [PID, PAIR] = prev; }
     try{
       const rows = await job;
-      const fix = (pid === PID ? 0 : +prefs.offs[pid] || 0) - (pid === PID ? 0 : +prefs.offset || 0);
+      const fix = src === 'mt' ? 0 : (pid === PID ? 0 : +prefs.offs[pid] || 0) - (pid === PID ? 0 : +prefs.offset || 0);
       klScan(pid, rows.map(c => ({t:c.t, l:c.l+fix, h:c.h+fix, c:c.c+fix})));
       return renderKL();
     }catch(e){}
