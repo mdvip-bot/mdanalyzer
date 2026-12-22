@@ -1352,7 +1352,7 @@ function sessionState(c, now){
 }
 /* ---- MT5 broker feed: MDFeed.mq5 (running inside MetaTrader 5) writes the broker's own candles to Firebase Realtime Database.
    Paste the database URL below (no trailing slash). While it is empty the old gold-token feeds are used. */
-const MT_DB = '';
+const MT_DB = 'https://mdanalyzer-e7564-default-rtdb.firebaseio.com';
 const mtState = {ts:0, open:null, seen:0};
 const mtOn = id => !!MT_DB && id === 'XAUUSD';
 const mtFresh = () => Date.now() - mtState.seen < 15000;
