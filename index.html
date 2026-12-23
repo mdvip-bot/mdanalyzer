@@ -2277,7 +2277,7 @@ function render(){
     const hide = staleTrade(), i = prefs.auto && result && result.idea;
     if(trade && !hide) paintTrade(pw);
     else if(autoSetup) paintTrade(pw, autoSetup);
-    else if(isConfirmed(i)) paintTrade(pw, {...i, tp3:0, status:'pending', placed:candles[candles.length-1].t, pip:pipOf(PID)});
+    else if(isConfirmed(i)) paintTrade(pw, sharedTrade() || {...i, tp3:0, status:'pending', placed:candles[candles.length-1].t, pip:pipOf(PID)});
   }
   g.restore();
 
@@ -2520,6 +2520,11 @@ function staleTrade(){
   if(!trade || trade.manual || isAutoSig() || !prefs.auto || anaAnchor || !result || !candles.length) return false;
   return (trade.status === 'pending' && Math.abs(trade.entry - candles[candles.length-1].c) > result.atr*1.5);
 }
+/* A shared signal is shown only while Auto Analyze is ON. Standard members see only the one that was running when they spent their credits. */
+function maySee(sg){
+  if(!sg || !prefs.auto || !user || !acctData) return false;
+  return isVipActive() || (!!anaPass && anaPass.uid === user.uid && anaPass.pid === sg.pid && anaPass.sig === sg.createdMs);
+}
 function runAnalysis(){
   result = null; anaMiss = false;
   // Chart tools layers: always the live market, whether Auto Analyze is ON or OFF
@@ -2546,7 +2551,7 @@ function runAnalysis(){
     if(!anaMiss && k < candles.length - 1){ result.cut = k; result.cutT = candles[k].t; }
     if(!prefs.auto) result.idea = null;
     else if(!result.idea) result.idea = levelIdea(result, candles.slice(0,k), candles[k].c);
-    if(prefs.auto && sharedSig && sharedSig.pid === PID && autoLive(sharedSig)) result.idea = {dir:sharedSig.dir, entry:sharedSig.entry, stop:sharedSig.stop, tp1:sharedSig.tp1, tp2:sharedSig.tp2, kind:sharedSig.kind || 'zone', locked:true, mode:'rr'};
+    if(sharedSig && sharedSig.pid === PID && autoLive(sharedSig) && maySee(sharedSig)) result.idea = {dir:sharedSig.dir, entry:sharedSig.entry, stop:sharedSig.stop, tp1:sharedSig.tp1, tp2:sharedSig.tp2, kind:sharedSig.kind || 'zone', locked:true, mode:'rr'};
   }
   syncSetup();
   renderAnalysis(); draw();
@@ -2565,6 +2570,7 @@ function setAuto(on){
   $('autoBtn').setAttribute('aria-pressed', on);
   $('navAuto').setAttribute('aria-pressed', on); setTimeout(paintTop, 0);
   $('autoBtn').textContent = on ? '⚡ Auto Analyze: ON' : '⚡ Auto Analyze: OFF';
+  if(!on && isAutoSig()){ autoShown = ''; clearOldSignal(); }   // Auto Analyze OFF: take the shared signal off the chart
   runAnalysis();
 }
 let lv = null, lvEdited = false, lvPlaced = false, lvT = 0;
@@ -2574,12 +2580,71 @@ function lvRR(l){
   const risk = Math.abs(l.entry - l.stop);
   return {dir:side.dir, rr1:Math.abs(l.tp1 - l.entry)/risk, rr2:l.tp2 > 0 ? Math.abs(l.tp2 - l.entry)/risk : 0, rr3:l.tp3 > 0 ? Math.abs(l.tp3 - l.entry)/risk : 0};
 }
+/* 1 minute candles from the moment the shared signal was published. Without them a member who opens it later cannot see an
+   entry that was touched inside the publishing candle, and would wait for a second touch. */
+var startRows = null, startBusy = false, startTried = 0;
+const startFor = at => !!at && !!startRows && startRows.at === at && startRows.pid === PID;
+async function syncStart(){
+  const sg = sharedSig;
+  if(startBusy || !sg || sg.pid !== PID || !autoLive(sg) || !maySee(sg) || !candles.length || startFor(sg.createdMs) || Date.now() - startTried < 15000) return;
+  startBusy = true; startTried = Date.now();
+  const at = sg.createdMs, pid = PID, mins = Math.min(999, Math.ceil(STEP[prefs.frame] / 6e4) + 1), end = at + mins * 6e4;
+  try{
+    let rows;
+    try{ rows = await klines(activeSource, '1m', mins, end); }
+    catch(e){ rows = await klines(activeSource, '1m', 1000); }   // feeds without history: only the newest candles
+    rows = rows.filter(c => c.t >= at && c.t <= end);
+    // use them only if they really begin at the publishing time
+    if(pid === PID && rows.length && rows[0].t - at < 120000){
+      startRows = {at, pid, rows};
+      if(isAutoSig() && trade && trade.placed === at) placeTradeNow(at);
+      runAnalysis();
+    }
+  }catch(e){ console.warn('syncStart', e); }
+  finally{ startBusy = false; }
+}
+/* First step of a replayed signal: the rest of the publishing candle */
+function stepStart(t, ref, at){
+  const rows = startFor(at) ? startRows.rows.filter(c => c.t < ref.t + STEP[prefs.frame]) : [];
+  if(!rows.length) return stepTrade(t, ref.c, ref.c, ref.t);
+  t.fromAbove = rows[0].o >= t.entry;
+  let changed = false;
+  for(const c of rows){ if(isFinal(t)) break; if(stepTrade(t, c.h, c.l, c.t)) changed = true; }
+  return changed;
+}
+/* The shared signal as a trade, replayed over the loaded candles, for when it is shown but not yet copied into `trade` */
+function sharedTrade(){
+  const i = prefs.auto && result && result.idea, sg = sharedSig;
+  if(!i || !i.locked || !sg || sg.pid !== PID || !candles.length) return null;
+  let k = candles.length - 1;
+  while(k > 0 && candles[k].t > sg.createdMs) k--;
+  const ref = candles[k];
+  const t = {entry:sg.entry, stop:sg.stop, tp1:sg.tp1, tp2:sg.tp2, tp3:0, dir:sg.dir, placed:sg.createdMs, fromAbove:ref.c >= sg.entry, status:'pending', pip:pipOf(PID)};
+  stepStart(t, ref, sg.createdMs);
+  for(let n = k+1; n < candles.length && !isFinal(t); n++) stepTrade(t, candles[n].h, candles[n].l, candles[n].t);
+  return t;
+}
+/* The trade Auto Analyze is showing right now: the one on the chart, otherwise the shared signal */
+const shownTrade = () => trade && !staleTrade() ? trade : sharedTrade();
+const pipsText = p => `${p.pips >= 0 ? '+' : ''}${p.pips.toFixed(1)} pips`;
+function paintAnaPips(){
+  const o = $('anaPips'); if(!o) return;
+  const t = shownTrade(), p = tradePips(t);
+  o.textContent = p ? pipsText(p) + (p.live ? ' (live)' : ' (closed)') : t ? (t.status === 'missed' ? 'Entry missed' : 'Waiting for entry…') : '—';
+  o.className = p ? (p.pips >= 0 ? 'up' : 'down') : 'muted';
+}
 function paintChip(){
   const chip = $('anaChip'); if(!chip) return;
   if(!prefs.auto || !result){ chip.hidden = true; return; }
   const r = result, i = r.idea;
   chip.className = r.trend > 0 ? 'up' : r.trend < 0 ? 'dn' : '';
   chip.textContent = (r.trend > 0 ? '▲ Bullish' : r.trend < 0 ? '▼ Bearish' : 'Structure unclear') + (i ? ' · ' + (i.dir > 0 ? 'BUY' : 'SELL') + ' idea ›' : ' · no setup ›');
+  const t = shownTrade();
+  if(t){   // a trade is on: show its pips instead of the idea
+    const p = tradePips(t), side = t.dir > 0 ? 'BUY' : 'SELL';
+    chip.className = p ? (p.pips >= 0 ? 'up' : 'dn') : '';
+    chip.textContent = side + (p ? (p.live ? ' running · ' : ' closed · ') + pipsText(p) : t.status === 'missed' ? ' · entry missed' : ' · waiting for entry') + ' ›';
+  }
   chip.hidden = false;
 }
 $('anaChip').onclick = () => { showTab('analysis'); setPanel(true); };
@@ -2647,7 +2712,11 @@ function renderAnalysis(){
     const wrap = el('div','btns'); wrap.append(use, reset);
     idea.append(grid, rrBox, wrap);
   }
+  if(shownTrade()){
+    const pr = row('Running pips', '—'); pr.lastChild.id = 'anaPips'; card.prepend(pr);
+  }
   box.replaceChildren(card, el('h2','','Rule-based idea'), idea);
+  paintAnaPips();
 }
 
 /* ================= Trade levels ================= */
@@ -2672,7 +2741,7 @@ function placeTradeNow(at){
   }
   const ref = candles[Math.max(0, k)];
   trade = {entry, stop, tp1, tp2, tp3, tp4, dir:side.dir, manual:lvPlaced, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending', pip:pipOf(PID)};
-  if(k >= 0){ stepTrade(trade, ref.c, ref.c, ref.t); markEnd(ref); }
+  if(k >= 0){ stepStart(trade, ref, at); markEnd(ref); }
   for(let i = k+1; i < n && !isFinal(trade); i++){ if(stepTrade(trade, candles[i].h, candles[i].l, candles[i].t)) markEnd(candles[i]); }
   if(at > 0 && k < 0) toast('This signal is older than the candles this feed can load. Replay starts from the oldest loaded candle.', 6000);
   store.set('trade', trade); renderTrade(); draw(); pushAutoStatus();
@@ -2751,6 +2820,7 @@ function renderTrade(error){
     ...(t.tp3 ? [row('Reward : risk (TP3)', (Math.abs(t.tp3-t.entry)/risk).toFixed(2)+' : 1')] : []),
     ...(t.tp4 ? [row('Reward : risk (TP4)', (Math.abs(t.tp4-t.entry)/risk).toFixed(2)+' : 1')] : []));
   box.children[2].lastChild.id = 'livePips'; paintLivePips();
+  paintChip(); paintAnaPips();
 }
 function applyPick(price){
   tradeForm.elements[pickField].value = price.toFixed(DP);
@@ -3021,7 +3091,6 @@ const FB_BASE = 'https://www.gstatic.com/firebasejs/10.14.1/';
 let fb = null, fbAuth = null, fbDb = null, fbErr = '', signupName = '', firstAuth = true;
 let sess = null;   // session-manager.js
 let user = null, acctData = null, pendingAuto = false, amode = 'in';
-const wasAuto = !!prefs.auto;      // restore Auto Analyze after the saved login is recognised (no credit used)
 const CRED0 = 10;    // free credits for a standard member
 const RUN_COST = 10; // one Auto Analyze run uses this many: the first run finishes the free credits
 const VIP_URL = 'vip.html';
@@ -3070,7 +3139,7 @@ function renderAcct(){
     row('Status', vip ? 'VIP · unlimited analysis' : c <= 0 ? 'Credits finished' : c+' free credits left', c <= 0 && !vip ? 'down' : ''));
   $('upgradeBtn').hidden = vip; paintPush();
   const log = a.log || [];
-  $('crLog').replaceChildren(...(log.length ? log.map(l => row(new Date(l.t).toLocaleString('en-GB',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}), l.pair+' · '+l.tf+(l.vip ? ' · VIP' : ' · −1'))) : [el('span','muted small','No analyses run yet.')]));
+  $('crLog').replaceChildren(...(log.length ? log.map(l => row(new Date(l.t).toLocaleString('en-GB',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}), l.pair+' · '+l.tf+(l.vip ? ' · VIP' : ' · −' + RUN_COST))) : [el('span','muted small','No analyses run yet.')]));
 }
 function openAcct(){ renderAcct(); openM('m-acct'); syncCheckin(); }
 function setAm(m){
@@ -3131,7 +3200,7 @@ function fbMessage(e){
   };
   return m[e.code] || ('Sign-in failed: '+(e.code || e.message));
 }
-/* standard members and visitors: nothing from an earlier analysis comes back on load (own manual trades stay) */
+/* everyone: nothing from an earlier analysis comes back on load (own manual trades stay) */
 function dropOldAnalysis(){
   savePass(null); setAuto(false);
   if(!(trade && trade.manual)) clearOldSignal();
@@ -3146,7 +3215,7 @@ async function onUser(u){
   // single-session control: a kicked device must not mark the new one offline
   sess.startSession({auth:fbAuth, db:fbDb, user:u, onKick:() => { offlineSent = true; closeM('m-acct'); }}); paintAcct(); closeM('m-auth');
   loadLocalRead(); startWatchers(); startAutoWatch(); startSignals();
-  if(firstAuth){ firstAuth = false; if(isVipActive()){ if(wasAuto) setAuto(true); } else dropOldAnalysis(); }
+  if(firstAuth){ firstAuth = false; dropOldAnalysis(); }
   else toast('Signed in as '+user.name);
   signupName = '';
   if(pendingAuto){ pendingAuto = false; runAuto(); }
@@ -3971,7 +4040,7 @@ function simSignal(s){
   if(s.ms) for(let i = candles.length-1; i >= 0; i--) if(candles[i].t <= s.ms){ k = i; break; }
   const pip = pipOf(PID), ref = candles[k];
   const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry, pip};
-  stepTrade(t, ref.c, ref.c, ref.t);
+  stepStart(t, ref, s.ms);
   let mfe = 0;
   for(let i = k+1; i < candles.length && !isFinal(t); i++){
     const c = candles[i], was = t.status;
@@ -4348,10 +4417,10 @@ async function publishSignal(i, pid, pairName, tf){
     return {sg:nd, mine:true};
   });
 }
-/* Put the running signal on every logged-in member's chart without any button press */
+/* Put a new running signal on the chart of members who are allowed to see it (see maySee) */
 function showShared(){
   const sg = sharedSig;
-  if(!fb || !user || !sg || sg.pid !== PID || !candles.length || !autoLive(sg)) return;
+  if(!fb || !user || !sg || sg.pid !== PID || !candles.length || !autoLive(sg) || !maySee(sg)) return;
   const key = sg.pid + ':' + sg.createdMs;
   if(autoShown === key) return;                              // already shown (or removed by the member)
   if(loadedSigId === 'auto:' + key && trade){ autoShown = key; return; }
@@ -4394,6 +4463,7 @@ async function shareAutoSignal(){
   }
   const i = result.idea, pid = PID;
   if(sharedSig && sharedSig.pid === pid && autoLive(sharedSig)){
+    if(!isVipActive() && anaPass) savePass(Object.assign({}, anaPass, {sig:sharedSig.createdMs}));   // running at the moment of this run
     applyAutoSignal(sharedSig);
     toast('A signal is already running on ' + PAIR[1] + '. Showing the same signal every member sees.', 7000);
     return;
@@ -4450,7 +4520,7 @@ async function showRunning(){
   if(!isVipActive() && !spendCredit()){ toast('Your free credits are used up. Upgrade to VIP for unlimited analysis.', 5000); openAcct(); return true; }
   clearOldSignal();
   const tf = FRAMES.some(f => f[1] === sg.tf) ? sg.tf : prefs.frame;
-  savePass(isVipActive() ? null : {uid:user.uid, pid, tf, t:sg.createdMs});   // only up to the signal time
+  savePass(isVipActive() ? null : {uid:user.uid, pid, tf, t:sg.createdMs, sig:sg.createdMs});   // only up to the signal time
   applyAutoSignal(sg);
   showTools(); setAuto(true); showTab('analysis');
   if(!overlay.matches) setPanel(true);
@@ -4917,7 +4987,7 @@ renderTrade();
 setAuto(prefs.auto && !!user);
 loadChart();
 setInterval(poll, 1000);                         // live price: the running candle updates every second
-setInterval(() => { if(!document.hidden && candles.length){ draw(); paintLivePips(); } }, 1000);   // keeps the close countdown ticking
+setInterval(() => { if(!document.hidden && candles.length){ draw(); syncStart(); paintLivePips(); paintChip(); paintAnaPips(); } }, 1000);   // keeps the close countdown ticking
 document.addEventListener('visibilitychange', () => { if(!document.hidden) poll(); });
 setInterval(paintFeed, 5000);
 })();
