@@ -2543,6 +2543,12 @@ function runAnalysis(){
   renderAnalysis(); draw();
   maybeAutoShare();
 }
+/* Pressing Auto Analyze also shows the chart tools. Ones already on stay as they are (tools are VIP only, see layerOn). */
+function showTools(){
+  if(!isVipActive()) return;
+  LKEYS.forEach(k => { if(k === 'ema') prefs.ema = true; else prefs.show[k] = true; });
+  savePrefs(); $('emaBtn').setAttribute('aria-pressed', true);
+}
 function setAuto(on){
   prefs.auto = on;
   savePrefs();
@@ -4429,7 +4435,7 @@ async function showRunning(){
   const tf = FRAMES.some(f => f[1] === sg.tf) ? sg.tf : prefs.frame;
   savePass(isVipActive() ? null : {uid:user.uid, pid, tf, t:sg.createdMs});   // only up to the signal time
   applyAutoSignal(sg);
-  setAuto(true); showTab('analysis');
+  showTools(); setAuto(true); showTab('analysis');
   if(!overlay.matches) setPanel(true);
   toast((sg.dir > 0 ? 'BUY' : 'SELL') + ' signal already running on ' + sg.pair + ' @ ' + (+sg.entry).toFixed(DP) + '. No credit used.', 7000);
   if(prefs.autoPng) setTimeout(exportPng, 1800);
@@ -4450,7 +4456,7 @@ async function runAuto(){
   if(!spendCredit()){ toast('Your free analyses are used up. Upgrade to VIP for unlimited analysis.', 5000); openAcct(); return; }
   clearOldSignal();
   savePass(isVipActive() ? null : {uid:user.uid, pid:PID, tf:prefs.frame, t:candles[candles.length-1].t});
-  setAuto(true); showTab('analysis');
+  showTools(); setAuto(true); showTab('analysis');
   if(!isVipActive()) toast('1 credit used. ' + credits() + ' left.', 4000);
   if(!overlay.matches) setPanel(true);
   else { hint('Auto Analyze ON · tap the result chip for details'); setTimeout(() => hint(''), 2500); }
