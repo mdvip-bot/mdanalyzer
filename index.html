@@ -803,7 +803,7 @@
         <button hidden></button>
       </form>
       <div class="card" id="tradeOut" aria-live="polite"></div>
-      <div class="btns"><button class="btn" id="toCalc">Calculate lot size</button><button class="btn" id="clearTrade">Remove trade</button><button class="btn" id="rpOpen">Replay video</button></div>
+      <div class="btns"><button class="btn" id="toCalc">Calculate lot size</button><button class="btn" id="clearTrade">Remove trade</button><button class="btn" id="rpOpen" hidden>Replay video</button></div>
       <p class="muted small" style="margin-top:8px">Status is tracked on this chart only. No orders are sent to any broker.</p>
     </div>
 
@@ -1063,6 +1063,17 @@
   <button data-open="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span></button>
 </nav>
 
+<div id="rp" hidden role="dialog" aria-label="Trade replay" style="position:fixed;inset:0;z-index:200;background:#020617;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px">
+  <canvas id="rpCv" style="flex:1;min-height:0;max-width:100%;object-fit:contain;background:#fff;border-radius:8px"></canvas>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center">
+    <select id="rpLen" class="btn" aria-label="Video length" style="background:#fff;color:#111827"><option value="15">15 sec</option><option value="30" selected>30 sec</option><option value="60">60 sec</option></select>
+    <button class="btn" id="rpPlay" style="background:#fff">Preview</button>
+    <button class="btn" id="rpRec" style="background:#2563eb;color:#fff">Record video</button>
+    <a class="btn" id="rpSave" hidden style="background:#16a34a;color:#fff;text-decoration:none;padding:6px 12px">Save video</a>
+    <button class="btn" id="rpClose" style="background:#fff">Close</button>
+  </div>
+  <div id="rpNote" aria-live="polite" style="color:#cbd5e1;font-size:12px;text-align:center"></div>
+</div>
 <script>
 (() => {
 'use strict';
@@ -3285,7 +3296,20 @@ function dropOldAnalysis(){
   savePass(null); setAuto(false);
   if(!(trade && trade.manual)) clearOldSignal();
 }
+/* Replay video is only for accounts added to the Admin Team in the admin panel (recorders/{uid}) */
+var canRecord = false, unsubTeam = null;
+function setRecorder(on){
+  canRecord = on; $('rpOpen').hidden = !on;
+  if(!on && !$('rp').hidden) $('rpClose').click();
+}
+function watchTeam(u){
+  if(unsubTeam){ unsubTeam(); unsubTeam = null; }
+  setRecorder(false);
+  if(!u || !fb) return;
+  unsubTeam = fb.Fs.onSnapshot(fb.Fs.doc(fbDb, 'recorders', u.uid), d => setRecorder(d.exists()), () => setRecorder(false));
+}
 async function onUser(u){
+  watchTeam(u);
   if(!u){
     sess.stopSession(); stopWatchers(); user = null; acctData = null; evDocs = []; paintAcct(); renderNotifs(); startSignals();
     if(!firstAuth) setAuto(false); else dropOldAnalysis(); firstAuth = false; return;
@@ -5091,25 +5115,9 @@ setInterval(poll, 1000);                         // live price: the running cand
 setInterval(() => { if(!document.hidden && candles.length){ draw(); syncStart(); paintLivePips(); paintChip(); paintAnaPips(); } }, 1000);   // keeps the close countdown ticking
 document.addEventListener('visibilitychange', () => { if(!document.hidden) poll(); });
 setInterval(paintFeed, 5000);
-})();
-</script>
-<script>(()=>{const d=document.querySelector('.hm-help');d.querySelector('summary').addEventListener('click',e=>e.stopPropagation());document.addEventListener('click',e=>{if(!d.contains(e.target))d.open=false})})()</script>
-<div id="rp" hidden role="dialog" aria-label="Trade replay" style="position:fixed;inset:0;z-index:200;background:#020617;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px">
-  <canvas id="rpCv" style="flex:1;min-height:0;max-width:100%;object-fit:contain;background:#fff;border-radius:8px"></canvas>
-  <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center">
-    <select id="rpLen" class="btn" aria-label="Video length" style="background:#fff;color:#111827"><option value="15">15 sec</option><option value="30" selected>30 sec</option><option value="60">60 sec</option></select>
-    <button class="btn" id="rpPlay" style="background:#fff">Preview</button>
-    <button class="btn" id="rpRec" style="background:#2563eb;color:#fff">Record video</button>
-    <a class="btn" id="rpSave" hidden style="background:#16a34a;color:#fff;text-decoration:none;padding:6px 12px">Save video</a>
-    <button class="btn" id="rpClose" style="background:#fff">Close</button>
-  </div>
-  <div id="rpNote" aria-live="polite" style="color:#cbd5e1;font-size:12px;text-align:center"></div>
-</div>
-<script>
+
 /* ================= Trade replay + video recorder ================= */
-window.addEventListener('load', function(){
-  // runs after the whole page, so the app's own code is ready first
-  if(typeof $ !== 'function'){ const o = document.getElementById('rpOpen'); if(o) o.hidden = true; console.warn('Replay: app code not found'); return; }
+(function(){
   const cvR = $('rpCv'), x = cvR.getContext('2d');
   let S = null, raf = 0, rec = null, url = '';
   const note = m => $('rpNote').textContent = m;
@@ -5242,6 +5250,7 @@ window.addEventListener('load', function(){
   }
 
   const open = () => {
+    if(!canRecord) return;
     const snap = snapshot();
     if(typeof snap === 'string'){ toast(snap, 6000); return; }
     S = snap;
@@ -5256,7 +5265,9 @@ window.addEventListener('load', function(){
   $('rpPlay').onclick = () => { stop(false); play(); };
   $('rpRec').onclick = record;
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('rp').hidden) close(); });
-});
+})();
+})();
 </script>
+<script>(()=>{const d=document.querySelector('.hm-help');d.querySelector('summary').addEventListener('click',e=>e.stopPropagation());document.addEventListener('click',e=>{if(!d.contains(e.target))d.open=false})})()</script>
 </body>
 </html>
