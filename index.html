@@ -963,7 +963,7 @@
     <div id="vipRows"></div>
   </div>
   <div class="crcard"><div class="muted small" style="margin-bottom:6px">Recent usage</div><div id="crLog"></div></div>
-  <p class="muted small">Standard members get 2 free Auto Analyze runs (one per analysis). VIP members have unlimited analysis. Chart updates, drawings and PNG downloads are always free.</p>
+  <p class="muted small">Standard members get 10 free credits, used by one Auto Analyze run. VIP members have unlimited analysis. Chart updates, drawings and PNG downloads are always free.</p>
   <div class="btns"><button class="btn" id="pushBtn" type="button" hidden>🔔 Enable signal alerts</button><a class="btn blue" id="upgradeBtn" href="vip.html">Upgrade to VIP</a><button class="btn primary" id="signOut">Sign Out</button></div>
 </div></div>
 <div class="checkin" id="m-checkin" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="ciTitle" aria-describedby="ciIntro">
@@ -2518,7 +2518,7 @@ function runAnalysis(){
   layerData = n > 1 ? analyze(candles.slice(0,-1), +prefs.swing, candles[n-1].o, analysisOpts(candles[n-1].t)) : null;
   const free = prefs.auto && !!user && !!acctData && !isVipActive();
   if(free && (!passOk() || (candles.length > 1 && anaPass.t < candles[0].t))){
-    setAuto(false); toast('That analysis has ended. Run Auto Analyze again (1 credit).', 5000); return;
+    setAuto(false); toast('That analysis has ended. Run Auto Analyze again (needs free credits or VIP).', 5000); return;
   }
   if(candles.length > 1){
     let k = candles.length - 1;
@@ -3013,7 +3013,8 @@ let fb = null, fbAuth = null, fbDb = null, fbErr = '', signupName = '', firstAut
 let sess = null;   // session-manager.js
 let user = null, acctData = null, pendingAuto = false, amode = 'in';
 const wasAuto = !!prefs.auto;      // restore Auto Analyze after the saved login is recognised (no credit used)
-const CRED0 = 2;  // free Auto Analyze runs for a standard member
+const CRED0 = 10;    // free credits for a standard member
+const RUN_COST = 10; // one Auto Analyze run uses this many: the first run finishes the free credits
 const VIP_URL = 'vip.html';
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const credits = () => acctData ? (Number.isFinite(acctData.credits) ? acctData.credits : CRED0) : 0;
@@ -3032,10 +3033,11 @@ function spendCredit(){
   if(!user) return false;
   const vip = isVipActive();                    // active VIP = unlimited analysis, no credit is spent
   if(!vip && credits() <= 0) return false;
-  if(!vip) acctData.credits = credits() - 1;
+  const cost = vip ? 0 : Math.min(RUN_COST, credits());
+  if(!vip) acctData.credits = credits() - cost;
   acctData.used = (acctData.used || 0) + 1;
   acctData.log = [{t:Date.now(), pair:PAIR[1], tf:prefs.frame, vip}, ...(acctData.log || [])].slice(0,6);
-  const upd = {used:fb.Fs.increment(1), log:acctData.log}; if(!vip) upd.credits = fb.Fs.increment(-1);
+  const upd = {used:fb.Fs.increment(1), log:acctData.log}; if(!vip) upd.credits = fb.Fs.increment(-cost);
   fb.Fs.updateDoc(userRef(), upd).catch(e => toast('Usage was not saved: '+(e.code || e.message)));
   return true;
 }
@@ -3055,8 +3057,8 @@ function renderAcct(){
   $('crNum').textContent = vip ? 'Unlimited' : c; $('crNum').style.fontSize = vip ? '24px' : '';
   $('crSt').textContent = st; $('crSt').className = 'stp ' + (vip ? 'active' : c <= 0 ? 'empty' : 'active');
   $('crBar').style.width = vip ? '100%' : Math.max(0, Math.min(100, c / Math.max(CRED0, c) * 100)) + '%';
-  $('crRows').replaceChildren(row('Auto Analyze runs', String(used)), row(vip ? 'Analysis' : 'Free analyses included', vip ? 'Unlimited with VIP' : String(CRED0)),
-    row('Status', vip ? 'VIP · unlimited analysis' : c <= 0 ? 'Credits finished' : c+' free analyses left', c <= 0 && !vip ? 'down' : ''));
+  $('crRows').replaceChildren(row('Auto Analyze runs', String(used)), row(vip ? 'Analysis' : 'Free credits included', vip ? 'Unlimited with VIP' : String(CRED0)),
+    row('Status', vip ? 'VIP · unlimited analysis' : c <= 0 ? 'Credits finished' : c+' free credits left', c <= 0 && !vip ? 'down' : ''));
   $('upgradeBtn').hidden = vip; paintPush();
   const log = a.log || [];
   $('crLog').replaceChildren(...(log.length ? log.map(l => row(new Date(l.t).toLocaleString('en-GB',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}), l.pair+' · '+l.tf+(l.vip ? ' · VIP' : ' · −1'))) : [el('span','muted small','No analyses run yet.')]));
@@ -3120,17 +3122,22 @@ function fbMessage(e){
   };
   return m[e.code] || ('Sign-in failed: '+(e.code || e.message));
 }
+/* standard members and visitors: nothing from an earlier analysis comes back on load (own manual trades stay) */
+function dropOldAnalysis(){
+  savePass(null); setAuto(false);
+  if(!(trade && trade.manual)) clearOldSignal();
+}
 async function onUser(u){
   if(!u){
     sess.stopSession(); stopWatchers(); user = null; acctData = null; evDocs = []; paintAcct(); renderNotifs(); startSignals();
-    if(!firstAuth) setAuto(false); firstAuth = false; return;
+    if(!firstAuth) setAuto(false); else dropOldAnalysis(); firstAuth = false; return;
   }
   user = {uid:u.uid, email:u.email || '', name:u.displayName || signupName || (u.email || 'Trader').split('@')[0], provider:provId(u)};
   await loadAcct(); checkExpiry(); trackLogin();
   // single-session control: a kicked device must not mark the new one offline
   sess.startSession({auth:fbAuth, db:fbDb, user:u, onKick:() => { offlineSent = true; closeM('m-acct'); }}); paintAcct(); closeM('m-auth');
   loadLocalRead(); startWatchers(); startAutoWatch(); startSignals();
-  if(firstAuth){ firstAuth = false; if(wasAuto) setAuto(true); }
+  if(firstAuth){ firstAuth = false; if(isVipActive()){ if(wasAuto) setAuto(true); } else dropOldAnalysis(); }
   else toast('Signed in as '+user.name);
   signupName = '';
   if(pendingAuto){ pendingAuto = false; runAuto(); }
@@ -4431,13 +4438,14 @@ async function showRunning(){
   if(tradeSide(sg.entry, sg.stop, sg.tp1, sg.tp2).error) return false;
   const sim = simSignal({pid, entry:sg.entry, stop:sg.stop, tp1:sg.tp1, tp2:sg.tp2, ms:sg.createdMs});
   if(sim && isFinal({status:sim.status})) return false;   // already over: analyse the live market instead
+  if(!isVipActive() && !spendCredit()){ toast('Your free credits are used up. Upgrade to VIP for unlimited analysis.', 5000); openAcct(); return true; }
   clearOldSignal();
   const tf = FRAMES.some(f => f[1] === sg.tf) ? sg.tf : prefs.frame;
   savePass(isVipActive() ? null : {uid:user.uid, pid, tf, t:sg.createdMs});   // only up to the signal time
   applyAutoSignal(sg);
   showTools(); setAuto(true); showTab('analysis');
   if(!overlay.matches) setPanel(true);
-  toast((sg.dir > 0 ? 'BUY' : 'SELL') + ' signal already running on ' + sg.pair + ' @ ' + (+sg.entry).toFixed(DP) + '. No credit used.', 7000);
+  toast((sg.dir > 0 ? 'BUY' : 'SELL') + ' signal already running on ' + sg.pair + ' @ ' + (+sg.entry).toFixed(DP) + (isVipActive() ? '.' : '. Your free credits were used.'), 7000);
   if(prefs.autoPng) setTimeout(exportPng, 1800);
   return true;
 }
@@ -4457,7 +4465,7 @@ async function runAuto(){
   clearOldSignal();
   savePass(isVipActive() ? null : {uid:user.uid, pid:PID, tf:prefs.frame, t:candles[candles.length-1].t});
   showTools(); setAuto(true); showTab('analysis');
-  if(!isVipActive()) toast('1 credit used. ' + credits() + ' left.', 4000);
+  if(!isVipActive()) toast('Free credits used. ' + credits() + ' left.', 4000);
   if(!overlay.matches) setPanel(true);
   else { hint('Auto Analyze ON · tap the result chip for details'); setTimeout(() => hint(''), 2500); }
   if(prefs.autoPng) setTimeout(exportPng, 1800);
