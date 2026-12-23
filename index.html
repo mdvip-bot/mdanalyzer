@@ -803,7 +803,7 @@
         <button hidden></button>
       </form>
       <div class="card" id="tradeOut" aria-live="polite"></div>
-      <div class="btns"><button class="btn" id="toCalc">Calculate lot size</button><button class="btn" id="clearTrade">Remove trade</button></div>
+      <div class="btns"><button class="btn" id="toCalc">Calculate lot size</button><button class="btn" id="clearTrade">Remove trade</button><button class="btn" id="rpOpen">Replay video</button></div>
       <p class="muted small" style="margin-top:8px">Status is tracked on this chart only. No orders are sent to any broker.</p>
     </div>
 
@@ -5094,5 +5094,169 @@ setInterval(paintFeed, 5000);
 })();
 </script>
 <script>(()=>{const d=document.querySelector('.hm-help');d.querySelector('summary').addEventListener('click',e=>e.stopPropagation());document.addEventListener('click',e=>{if(!d.contains(e.target))d.open=false})})()</script>
+<div id="rp" hidden role="dialog" aria-label="Trade replay" style="position:fixed;inset:0;z-index:200;background:#020617;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px">
+  <canvas id="rpCv" style="flex:1;min-height:0;max-width:100%;object-fit:contain;background:#fff;border-radius:8px"></canvas>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center">
+    <select id="rpLen" class="btn" aria-label="Video length" style="background:#fff;color:#111827"><option value="15">15 sec</option><option value="30" selected>30 sec</option><option value="60">60 sec</option></select>
+    <button class="btn" id="rpPlay" style="background:#fff">Preview</button>
+    <button class="btn" id="rpRec" style="background:#2563eb;color:#fff">Record video</button>
+    <a class="btn" id="rpSave" hidden style="background:#16a34a;color:#fff;text-decoration:none;padding:6px 12px">Save video</a>
+    <button class="btn" id="rpClose" style="background:#fff">Close</button>
+  </div>
+  <div id="rpNote" aria-live="polite" style="color:#cbd5e1;font-size:12px;text-align:center"></div>
+</div>
+<script>
+/* ================= Trade replay + video recorder ================= */
+window.addEventListener('load', function(){
+  // runs after the whole page, so the app's own code is ready first
+  if(typeof $ !== 'function'){ const o = document.getElementById('rpOpen'); if(o) o.hidden = true; console.warn('Replay: app code not found'); return; }
+  const cvR = $('rpCv'), x = cvR.getContext('2d');
+  let S = null, raf = 0, rec = null, url = '';
+  const note = m => $('rpNote').textContent = m;
+
+  function snapshot(){
+    if(!trade || !candles.length) return 'Place a trade or open a signal first.';
+    const all = candles.slice();
+    let k = -1;
+    for(let i = all.length-1; i >= 0; i--) if(all[i].t <= trade.placed){ k = i; break; }
+    if(k < 0) return 'This entry is older than the loaded candles. Pick a higher timeframe and try again.';
+    const sg = sharedSig && sharedSig.pid === PID && sharedSig.createdMs === trade.placed ? sharedSig : null;
+    const base = sg ? autoBase(sg) : trade;
+    const start = {entry:base.entry, stop:sg ? base.stop : (trade.stop0 || trade.stop), tp1:base.tp1, tp2:base.tp2, tp3:base.tp3, tp4:base.tp4,
+      dir:trade.dir, placed:trade.placed, fromAbove:trade.fromAbove, status:'pending', pip:trade.pip || pipOf(PID), mods:(trade.mods || []).slice()};
+    // states[n] = the trade after candle k+n has closed
+    const sim = {...start}, states = [];
+    for(let i = k; i < all.length; i++){
+      if(i === k) stepStart(sim, all[i], trade.placed); else stepTrade(sim, all[i].h, all[i].l, all[i].t);
+      states.push({...sim});
+      if(isFinal(sim)) break;
+    }
+    return {all, k, start, states, pair:PID, dp:DP, tf:prefs.frame};
+  }
+
+  const LABEL = {pending:'Waiting for entry', active:'Trade running', missed:'Entry missed', sl:'SL hit', be:'Break-even hit', tp:'TP hit'};
+  const label = st => LABEL[st] || st.replace(/^tp(\d)/, 'TP$1 hit').replace(/sl$/, ', then SL').replace(/be$/, ', then break-even');
+
+  /* pos = candles replayed since the entry candle, fractional while a candle is forming */
+  function frame(pos){
+    const {all, k, start, states, dp} = S, W = cvR.width, H = cvR.height;
+    const n = Math.min(states.length-1, Math.floor(pos)), f = Math.min(1, pos - n), done = f >= 1;
+    const t = done ? states[n] : (n ? states[n-1] : start);
+    const c = all[k+n];
+    // forming candle walks open -> one wick -> other wick -> close
+    const path = c.c >= c.o ? [c.o, c.l, c.h, c.c] : [c.o, c.h, c.l, c.c];
+    const u = f*3, j = Math.min(2, Math.floor(u)), price = path[j] + (path[j+1]-path[j])*(u-j);
+    const seen = path.slice(0, j+1).concat(price);
+    const live = {o:c.o, h:Math.max(...seen), l:Math.min(...seen), c:price};
+    const slots = Math.max(W > H ? 80 : 45, Math.min(160, n + 36)), last = k+n, from = Math.max(0, last - slots + 9);
+    const bars = all.slice(from, last).concat(live);
+    const levels = [t.stop, t.entry, t.tp1, t.tp2, t.tp3, t.tp4].filter(Boolean);
+    let lo = Math.min(...levels, ...bars.map(b => b.l)), hi = Math.max(...levels, ...bars.map(b => b.h));
+    const pad = (hi-lo)*0.07 || 1; lo -= pad; hi += pad;
+    const top = 110, bot = H-60, pw = W-96, bw = pw/slots;
+    const Y = p => top + (hi-p)/(hi-lo)*(bot-top), X = i => (i-from+0.5)*bw;
+    x.fillStyle = '#fff'; x.fillRect(0,0,W,H);
+    x.textBaseline = 'middle'; x.textAlign = 'left';
+    for(let i = 0; i <= 6; i++){
+      const p = lo + (hi-lo)*i/6;
+      x.fillStyle = '#e8edf3'; x.fillRect(0, Y(p), pw, 1);
+      x.fillStyle = '#64748b'; x.font = '15px sans-serif'; x.fillText(p.toFixed(dp), pw+8, Y(p));
+    }
+    const ex = Math.max(0, X(k) - bw/2);
+    const far = t.tp4 || t.tp3 || t.tp2 || t.tp1;
+    [[t.stop,'#11182718'],[far,'#2563eb18']].forEach(([p,col]) => { x.fillStyle = col; x.fillRect(ex, Math.min(Y(p),Y(t.entry)), pw-ex, Math.abs(Y(p)-Y(t.entry))); });
+    bars.forEach((b,m) => {
+      const cx = X(from+m); x.fillStyle = b.c >= b.o ? '#2563eb' : '#0f172a';
+      x.fillRect(cx-1, Y(b.h), 2, Y(b.l)-Y(b.h));
+      x.fillRect(cx-bw*0.35, Math.min(Y(b.o),Y(b.c)), bw*0.7, Math.max(2, Math.abs(Y(b.c)-Y(b.o))));
+    });
+    x.font = '700 15px sans-serif';
+    const tag = (p, text, col) => {
+      x.fillStyle = col; x.fillRect(ex, Y(p)-1, pw-ex, 2);
+      const w = x.measureText(text).width + 12; x.fillRect(pw-w, Y(p)-11, w, 22);
+      x.fillStyle = '#fff'; x.fillText(text, pw-w+6, Y(p));
+    };
+    tag(t.stop, 'SL ' + t.stop.toFixed(dp), '#dc2626');
+    tag(t.entry, (t.dir > 0 ? 'BUY ' : 'SELL ') + t.entry.toFixed(dp), '#2563eb');
+    ['tp1','tp2','tp3','tp4'].forEach((key,m) => { if(t[key]) tag(t[key], 'TP' + (m+1) + ' ' + t[key].toFixed(dp), '#16a34a'); });
+    x.fillStyle = '#0f172a'; x.font = '800 28px sans-serif'; x.fillText(S.pair + '  ' + S.tf, 20, 32);
+    x.font = '15px sans-serif'; x.fillStyle = '#64748b';
+    x.fillText(new Date(c.t).toLocaleString('en-GB', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}), 20, 62);
+    x.fillText('MD Auto Analyzer. Past result, for education only.', 20, H-24);
+    const st = t.status, final = isFinal(t);
+    let exit = price;
+    if(final) exit = st === 'be' ? t.entry : /^tp[1-3]be$/.test(st) ? t['tp'+tpNo(st)] : /sl$/.test(st) ? t.stop : far;
+    const pips = st === 'pending' || st === 'missed' ? null : (exit - t.entry)*t.dir/t.pip;
+    x.textAlign = 'right';
+    x.fillStyle = pips === null ? '#64748b' : pips >= 0 ? '#16a34a' : '#dc2626';
+    x.font = '800 30px sans-serif'; x.fillText(pips === null ? '' : (pips >= 0 ? '+' : '') + pips.toFixed(1) + ' pips', W-20, 32);
+    x.font = '700 18px sans-serif'; x.fillText(label(st), W-20, 64);
+    if(final && done){
+      x.textAlign = 'center'; x.font = '800 40px sans-serif';
+      const text = label(st).toUpperCase(), w = x.measureText(text).width + 48;
+      x.fillStyle = st === 'sl' ? '#dc2626' : /^tp/.test(st) ? '#16a34a' : '#475569';
+      x.fillRect(pw/2-w/2, H/2-36, w, 72); x.fillStyle = '#fff'; x.fillText(text, pw/2, H/2);
+    }
+  }
+
+  function stop(save){
+    cancelAnimationFrame(raf);
+    if(rec){ if(!save) rec.onstop = null; if(rec.state !== 'inactive') rec.stop(); rec.stream.getTracks().forEach(t => t.stop()); rec = null; }
+    $('rpRec').textContent = 'Record video';
+  }
+
+  function play(){
+    cancelAnimationFrame(raf);
+    const count = S.states.length, per = Math.max(40, Math.min(1500, $('rpLen').value*1000/count));
+    let t0 = 0;
+    const tick = now => {
+      t0 = t0 || now;
+      const e = now - t0;
+      frame(Math.min(count, e/per));
+      if(e < count*per + 2500) raf = requestAnimationFrame(tick);
+      else { const open = !isFinal(S.states[count-1]); stop(true); if(open) note('This trade has not hit TP, SL or break-even yet. The replay ends at the latest candle.'); }
+    };
+    raf = requestAnimationFrame(tick);
+  }
+
+  function record(){
+    if(rec){ stop(false); note('Recording cancelled.'); return; }
+    stop(false);
+    if(!window.MediaRecorder || !cvR.captureStream){ note('This browser cannot record. Try Chrome, or use your phone’s screen recorder with Preview.'); return; }
+    const type = ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+    const chunks = [];
+    frame(0);
+    rec = new MediaRecorder(cvR.captureStream(30), {videoBitsPerSecond:6e6, ...(type && {mimeType:type})});
+    rec.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      const mime = chunks[0] ? chunks[0].type || type : type, ext = /mp4/.test(mime) ? 'mp4' : 'webm';
+      if(url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(new Blob(chunks, {type:mime}));
+      const a = $('rpSave'); a.href = url; a.download = S.pair + '-replay.' + ext; a.hidden = false;
+      note('Video is ready (' + ext.toUpperCase() + '). Tap Save video.');
+    };
+    rec.start(500);
+    $('rpRec').textContent = 'Cancel recording'; $('rpSave').hidden = true;
+    note('Recording… keep this screen open until it finishes.');
+    play();
+  }
+
+  const open = () => {
+    const snap = snapshot();
+    if(typeof snap === 'string'){ toast(snap, 6000); return; }
+    S = snap;
+    const tall = window.innerHeight > window.innerWidth;
+    cvR.width = tall ? 720 : 1280; cvR.height = tall ? 1280 : 720;
+    $('rp').hidden = false; $('rpSave').hidden = true; note(S.states.length + ' candles from entry.');
+    frame(0);
+  };
+  const close = () => { stop(false); $('rp').hidden = true; };
+  $('rpOpen').onclick = open;
+  $('rpClose').onclick = close;
+  $('rpPlay').onclick = () => { stop(false); play(); };
+  $('rpRec').onclick = record;
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('rp').hidden) close(); });
+});
+</script>
 </body>
 </html>
