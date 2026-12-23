@@ -564,7 +564,28 @@
   .nc:empty{display:none}
   /* ---- Results section ---- */
   .sst.miss{background:#fff7ed;color:#9a3412;border-color:#fed7aa}
-  #resSeg{flex-wrap:wrap;margin-bottom:10px}
+  #resSrc{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 10px;background:var(--raise);border-radius:12px}
+  #resSrc button{border:0;border-radius:9px;background:transparent;min-height:36px;padding:4px 6px}
+  #resSrc button[aria-pressed="true"]{background:var(--blue);color:#fff}
+  #resDate{margin-bottom:10px}
+  #resDate .sfilt{margin:0 0 6px;display:grid;grid-template-columns:repeat(3,1fr)}
+  .rday{display:grid;grid-template-columns:40px 1fr 40px;gap:6px}
+  .rday input{width:100%;min-width:0;min-height:36px;text-align:center}
+  #resSeg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+  #resSeg button{display:flex;flex-direction:column;align-items:center;border-radius:10px;padding:5px 2px;line-height:1.25;font-size:12px}
+  #resSeg button b{font-size:16px}
+  .rrep{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+  .rrep h4{margin:0;font-size:12px;color:var(--muted)}
+  .rnet{font-size:28px;font-weight:800;margin:2px 0 8px}
+  .rgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .rgrid div{background:var(--raise);border-radius:10px;padding:6px;text-align:center}
+  .rgrid span{display:block;font-size:11px;color:var(--muted)}
+  .rgrid b{font-size:15px}
+  .rrep table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px}
+  .rrep th,.rrep td{padding:5px 2px;text-align:right;border-bottom:1px solid var(--line)}
+  .rrep th:first-child,.rrep td:first-child{text-align:left}
+  .rrep p{margin:8px 0 0;font-size:11px}
+  .rrep .up,.rnet.up{color:#16a34a} .rrep .down,.rnet.down{color:#dc2626}
   .klp{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
   .klp [aria-pressed=true]{background:var(--blue);color:#fff}
   .klh{margin:14px 0 4px;font-size:14px}
@@ -707,7 +728,7 @@
         <label class="wide">Swing sensitivity<select id="swing"><option value="2">High (more signals)</option><option value="3">Normal</option><option value="5">Low (major swings)</option></select></label>
       </div>
       <h2>Auto Analyze confirmations</h2>
-      <p class="muted small">A trade idea appears only when every ticked confirmation passes.</p>
+      <p class="muted small">All confirmations are selected automatically. A trade idea is confirmed only when every one of them passes.</p>
       <div class="checks" style="grid-template-columns:1fr"><label><input type="checkbox" data-conf="qm"> QM zone</label><label><input type="checkbox" data-conf="ob"> Order block zone</label><label><input type="checkbox" data-conf="fvg"> FVG zone</label><label><input type="checkbox" data-conf="body"> Candle body confirmation</label><label><input type="checkbox" data-conf="brk"> Body break (micro CHoCH)</label><label><input type="checkbox" data-conf="sweep"> Liquidity sweep</label><label><input type="checkbox" data-conf="ema"> EMA 20 / 50 trend</label><label><input type="checkbox" data-conf="sr"> S/R or liquidity near entry</label><label><input type="checkbox" data-conf="pd"> Premium / discount</label><label><input type="checkbox" data-conf="fresh"> Fresh zone only</label></div>
       <h2>Reading</h2>
       <div id="analysisOut"></div>
@@ -731,6 +752,7 @@
         <div class="pick"><label>Take profit 1<input name="tp1" inputmode="decimal"></label><button type="button" class="btn" data-pick="tp1" data-name="TAKE PROFIT 1" aria-label="Pick TP1 on chart">⌖</button></div>
         <div class="pick"><label>Take profit 2 (optional)<input name="tp2" inputmode="decimal"></label><button type="button" class="btn" data-pick="tp2" data-name="TAKE PROFIT 2" aria-label="Pick TP2 on chart">⌖</button></div>
         <div class="pick"><label>Take profit 3 (optional)<input name="tp3" inputmode="decimal"></label><button type="button" class="btn" data-pick="tp3" data-name="TAKE PROFIT 3" aria-label="Pick TP3 on chart">⌖</button></div>
+        <div class="pick"><label>Take profit 4 (optional)<input name="tp4" inputmode="decimal"></label><button type="button" class="btn" data-pick="tp4" data-name="TAKE PROFIT 4" aria-label="Pick TP4 on chart">⌖</button></div>
         <button hidden></button>
       </form>
       <div class="card" id="tradeOut" aria-live="polite"></div>
@@ -824,9 +846,15 @@
 <div class="modal" id="m-results" hidden><div class="mbox sigbox" role="dialog" aria-label="Results">
   <div class="mhead"><b>Results</b><button class="btn" data-close aria-label="Close">✕</button></div>
   <div class="sigmeta"><span class="live"><i class="dot" id="resLiveDot"></i><span id="resLive">Connecting…</span></span></div>
+  <div class="sfilt" id="resSrc" role="group" aria-label="Signal source"><button data-s="auto" aria-pressed="true">Auto Analyzer signals</button><button data-s="admin" aria-pressed="false">Admin signals</button></div>
+  <div id="resDate">
+    <div class="sfilt" role="group" aria-label="Filter by date"><button type="button" data-day="all">All time</button><button type="button" data-day="0">Today</button><button type="button" data-day="1">Yesterday</button></div>
+    <div class="rday"><button type="button" class="btn" data-step="-1" aria-label="Previous day">‹</button><input type="date" id="resDay" aria-label="Pick a date"><button type="button" class="btn" data-step="1" aria-label="Next day">›</button></div>
+  </div>
   <div class="sfilt" id="resSeg" role="group" aria-label="Filter results"></div>
+  <div id="resRep"></div>
   <div id="resList" aria-live="polite"></div>
-  <p class="muted small">Every signal generated with Auto Analyze, sorted by how it ended. A signal is "Entry missed" when price reached TP1 without ever touching the entry. For education only, not financial advice. Trading involves risk.</p>
+  <p class="muted small">Signals sorted by how they ended. A signal is "Entry missed" when price reached TP1 without ever touching the entry. For education only, not financial advice. Trading involves risk.</p>
 </div></div>
 <div class="modal pop" id="m-notif" hidden><div class="mbox pbox" role="dialog" aria-label="Notifications">
   <div class="mhead"><b>Notifications <span class="stp active" id="notifCount">0 unread</span></b><button class="btn" data-close aria-label="Close">✕</button></div>
@@ -927,7 +955,7 @@
     <div id="vipRows"></div>
   </div>
   <div class="crcard"><div class="muted small" style="margin-bottom:6px">Recent usage</div><div id="crLog"></div></div>
-  <p class="muted small">Standard members get 10 free Auto Analyze runs (one per analysis). VIP members have unlimited analysis. Chart updates, drawings and PNG downloads are always free.</p>
+  <p class="muted small">Standard members get 2 free Auto Analyze runs (one per analysis). VIP members have unlimited analysis. Chart updates, drawings and PNG downloads are always free.</p>
   <div class="btns"><button class="btn" id="pushBtn" type="button" hidden>🔔 Enable signal alerts</button><a class="btn blue" id="upgradeBtn" href="vip.html">Upgrade to VIP</a><button class="btn primary" id="signOut">Sign Out</button></div>
 </div></div>
 <div class="checkin" id="m-checkin" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="ciTitle" aria-describedby="ciIntro">
@@ -1022,9 +1050,10 @@ function atrOf(c, n=14){
   }
   return k ? sum/k : 1;
 }
-/* Auto Analyze confirmation tools (each can be switched on / off) */
+/* Auto Analyze confirmation tools */
 const CONF_DEF = {qm:true, ob:true, fvg:true, body:true, brk:false, sweep:false, ema:false, sr:false, pd:false, fresh:false};
-function confTools(){ return {...CONF_DEF, ...(prefs.conf || {})}; }
+/* every confirmation is always on, so all members analyse with the same rules (old saved ticks are ignored) */
+function confTools(){ return Object.fromEntries(Object.keys(CONF_DEF).map(k => [k, true])); }
 /* Latest closed candle (of the last 3) whose BODY rejected the zone in direction d; -1 if none */
 function bodyConfirm(c, z, d, atr){
   const n = c.length, edge = d > 0 ? z.top : z.bottom, far = d > 0 ? z.bottom : z.top;
@@ -1306,15 +1335,18 @@ function levelIdea(r, c, cur){
     kind:best ? best.kind : 'market price', score, mode:'rr'};
 }
 /* Which side is this trade, and are the levels consistent? */
-function tradeSide(entry, stop, tp1, tp2, tp3){
+function tradeSide(entry, stop, tp1, tp2, tp3, tp4){
   if(!(entry > 0 && stop > 0 && tp1 > 0)) return {error:'Enter Entry, Stop loss and TP1.'};
   if(stop === entry) return {error:'Stop loss cannot equal entry.'};
   const dir = stop < entry ? 1 : -1;
   if((tp1-entry)*dir <= 0) return {error:`${dir>0?'BUY':'SELL'}: TP1 must be ${dir>0?'above':'below'} entry.`};
   if(tp2 > 0 && (tp2-tp1)*dir <= 0) return {error:`TP2 must be further than TP1.`};
   if(tp3 > 0 && (tp3-(tp2 > 0 ? tp2 : tp1))*dir <= 0) return {error:`TP3 must be further than TP2.`};
+  if(tp4 > 0 && (tp4-(tp3 > 0 ? tp3 : tp2 > 0 ? tp2 : tp1))*dir <= 0) return {error:`TP4 must be further than TP3.`};
   return {dir};
 }
+/* highest target in a status such as tp2, tp2sl, tp3be */
+function tpNo(st){ const m = /^tp([1-4])/.exec(st); return m ? +m[1] : 0; }
 /* The entry is a LEVEL (order block edge, support, resistance, QM ...). The moment a candle's wick (high / low) touches that
    price, the trade opens and runs from there - no extra pips past the level are needed. */
 function stepTrade(t, high, low, ct){
@@ -1329,23 +1361,24 @@ function stepTrade(t, high, low, ct){
     if(t.dir > 0 ? low <= t.stop : high >= t.stop) t.status = 'sl';
     return true;
   }
-  if(t.status !== 'active' && t.status !== 'tp1' && t.status !== 'tp2') return false;
-  const before = t.status, beBefore = !!t.be, cur = t.status === 'tp2' ? 2 : t.status === 'tp1' ? 1 : 0;
+  if(!['active','tp1','tp2','tp3'].includes(t.status) || isFinal(t)) return false;
+  const before = t.status, beBefore = !!t.be, cur = tpNo(t.status);
   // Break-even: once price has run BE_PIPS in profit the stop is treated as moved to ENTRY. It only counts from the NEXT candle (a candle's high/low have no order).
   const beOn = !!t.be && (ct === undefined || ct > (t.beT || 0));
   const reach = p => t.dir > 0 ? high >= p : low <= p;
   const stopP = beOn ? t.entry : t.stop;
   const stopped = t.dir > 0 ? low <= stopP : high >= stopP;
-  const count = t.tp3 ? 3 : t.tp2 ? 2 : 1;
+  const count = t.tp4 ? 4 : t.tp3 ? 3 : t.tp2 ? 2 : 1;
   let hit = 0;                                         // highest target touched by this price range
   if(reach(t.tp1)) hit = 1;
   if(t.tp2 && reach(t.tp2)) hit = 2;
   if(t.tp3 && reach(t.tp3)) hit = 3;
+  if(t.tp4 && reach(t.tp4)) hit = 4;
   if(cur === 0 && stopped) t.status = beOn ? 'be' : 'sl';            // stop wins if both could have been hit
-  else if(hit === count) t.status = count === 3 ? 'tp3' : count === 2 ? 'tp2' : 'tp';
+  else if(hit === count) t.status = count > 1 ? 'tp' + count : 'tp';
   else if(hit > cur) t.status = 'tp' + hit;
   else if(cur > 0 && hit < cur && stopped) t.status = 'tp' + cur + (beOn ? 'be' : 'sl');
-  if(!t.be && !isFinal(t) && ['active','tp1','tp2'].includes(t.status)){
+  if(!t.be && !isFinal(t) && ['active','tp1','tp2','tp3'].includes(t.status)){
     const fav = (t.dir > 0 ? high - t.entry : t.entry - low) / (t.pip || pipOf(PID));
     if(fav >= BE_PIPS){ t.be = true; t.beT = ct === undefined ? 0 : ct; }
   }
@@ -2126,7 +2159,7 @@ function render(){
   if(!isFinite(min)){ min = candles[n-1].l; max = candles[n-1].h; }
   const span0 = (max-min) || 1;
   if(trade){   // keep nearby trade levels on screen (also when a past signal is shown)
-    for(const p of [trade.entry, trade.stop, trade.tp1, trade.tp2, trade.tp3]){
+    for(const p of [trade.entry, trade.stop, trade.tp1, trade.tp2, trade.tp3, trade.tp4]){
       if(p && p > min - span0*0.35 && p < max + span0*0.35){ min = Math.min(min,p); max = Math.max(max,p); }   // only close levels; far ones are pinned to the edge instead of squashing the candles
     }
   }
@@ -2234,6 +2267,7 @@ function render(){
     axisTag(trade.entry,'#2563eb'); axisTag(trade.stop,'#111827'); axisTag(trade.tp1,'#1d4ed8');
     if(trade.tp2) axisTag(trade.tp2,'#1d4ed8');
     if(trade.tp3) axisTag(trade.tp3,'#1d4ed8');
+    if(trade.tp4) axisTag(trade.tp4,'#1d4ed8');
   }
   axisTag(c.c, c.c>=c.o?'#2563eb':'#111827');
   {   // time left until the running candle closes, right under the price tag
@@ -2293,7 +2327,7 @@ function paintTrade(pw, t = trade){
   const iEnd = t.endT ? iOf(t.endT) + 2 : n-1 + EXT;
   const right = Math.min(pw, Math.max(X(iEnd), x + 150));
   if(x >= pw || right <= x) return;
-  const last = t.tp3 || t.tp2 || t.tp1, d = t.dir, ph = plotH();
+  const last = t.tp4 || t.tp3 || t.tp2 || t.tp1, d = t.dir, ph = plotH();
   const zone = (a,b,fill) => {
     const y1 = Math.max(0, Math.min(ph, Math.min(Y(a),Y(b)))), y2 = Math.max(0, Math.min(ph, Math.max(Y(a),Y(b))));
     if(y2 > y1){ g.fillStyle = fill; g.fillRect(x, y1, right-x, y2-y1); }
@@ -2301,13 +2335,14 @@ function paintTrade(pw, t = trade){
   zone(t.entry, t.stop, '#11182726');
   zone(t.entry, last, '#2563eb22');
   const rr = p => (Math.abs(p-t.entry)/Math.abs(t.entry-t.stop)).toFixed(1)+'R';
-  const slHit = ['sl','tp1sl','tp2sl'].includes(t.status);
+  const slHit = ['sl','tp1sl','tp2sl','tp3sl'].includes(t.status);
   const rows = [
     {p:t.stop,  c:slHit ? '#dc2626' : '#111827', txt:`${slHit ? 'SL HIT' : 'SL'} ${t.stop.toFixed(DP)}`},
-    {p:t.entry, c:'#2563eb', txt:`${['be','tp1be','tp2be'].includes(t.status) ? 'BE HIT' : t.status === 'missed' ? 'ENTRY MISSED' : 'ENTRY'} ${t.entry.toFixed(DP)}${t.be && !isFinal(t) ? ' · BE' : ''}`},
+    {p:t.entry, c:'#2563eb', txt:`${/be$/.test(t.status) ? 'BE HIT' : t.status === 'missed' ? 'ENTRY MISSED' : 'ENTRY'} ${t.entry.toFixed(DP)}${t.be && !isFinal(t) ? ' · BE' : ''}`},
     {p:t.tp1,   c:'#2563eb', txt:`TP1 ${rr(t.tp1)}`},
     t.tp2 && {p:t.tp2, c:'#2563eb', txt:`TP2 ${rr(t.tp2)}`},
-    t.tp3 && {p:t.tp3, c:'#2563eb', txt:`TP3 ${rr(t.tp3)}`}].filter(Boolean);
+    t.tp3 && {p:t.tp3, c:'#2563eb', txt:`TP3 ${rr(t.tp3)}`},
+    t.tp4 && {p:t.tp4, c:'#2563eb', txt:`TP4 ${rr(t.tp4)}`}].filter(Boolean);
   rows.forEach(r => { const y = Y(r.p); if(y >= 0 && y <= ph) line(x, y, right, y, r.c, [], 1.5); });
   // compact pills at the right edge; a level outside the view is pinned to the top / bottom edge with an arrow
   g.font = '700 10px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
@@ -2591,14 +2626,14 @@ function renderAnalysis(){
 
 /* ================= Trade levels ================= */
 const tradeForm = $('tradeForm');
-const LEVELS = ['entry','stop','tp1','tp2','tp3'];
+const LEVELS = ['entry','stop','tp1','tp2','tp3','tp4'];
 let trade = store.get('trade', null), pickField = null;
 if(trade && !(trade.entry > 0 && trade.stop > 0 && trade.tp1 > 0)) trade = null;
 const level = k => Number(String(tradeForm.elements[k].value).replace(/,/g,'').trim()) || 0;
 function fillTrade(v){ LEVELS.forEach(k => tradeForm.elements[k].value = v[k] ? v[k] : ''); }
 function placeTradeNow(at){
-  const [entry, stop, tp1, tp2, tp3] = LEVELS.map(level);
-  const side = tradeSide(entry, stop, tp1, tp2, tp3);
+  const [entry, stop, tp1, tp2, tp3, tp4] = LEVELS.map(level);
+  const side = tradeSide(entry, stop, tp1, tp2, tp3, tp4);
   if(side.error || !candles.length){
     trade = null; store.set('trade', null);
     renderTrade(side.error || 'Waiting for price data…'); draw(); return;
@@ -2610,14 +2645,14 @@ function placeTradeNow(at){
     for(let i = n-1; i >= 0; i--) if(candles[i].t <= at){ k = i; break; }
   }
   const ref = candles[Math.max(0, k)];
-  trade = {entry, stop, tp1, tp2, tp3, dir:side.dir, manual:lvPlaced, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending', pip:pipOf(PID)};
+  trade = {entry, stop, tp1, tp2, tp3, tp4, dir:side.dir, manual:lvPlaced, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending', pip:pipOf(PID)};
   if(k >= 0){ stepTrade(trade, ref.c, ref.c, ref.t); markEnd(ref); }
   for(let i = k+1; i < n && !isFinal(trade); i++){ if(stepTrade(trade, candles[i].h, candles[i].l, candles[i].t)) markEnd(candles[i]); }
   if(at > 0 && k < 0) toast('This signal is older than the candles this feed can load. Replay starts from the oldest loaded candle.', 6000);
   store.set('trade', trade); renderTrade(); draw(); pushAutoStatus();
 }
 /* a trade is over when the stop or its last target was hit ('tp2' is only the last target when there is no TP3) */
-function isFinal(t){ return ['missed','sl','tp','tp3','tp1sl','tp2sl','be','tp1be','tp2be'].includes(t.status) || (t.status === 'tp2' && !t.tp3); }
+function isFinal(t){ return ['missed','sl','tp','tp4','tp1sl','tp2sl','tp3sl','be','tp1be','tp2be','tp3be'].includes(t.status) || (t.status === 'tp2' && !t.tp3) || (t.status === 'tp3' && !t.tp4); }
 /* Pip size per pair (XAUUSD: 1 pip = $0.10, same as the Risk tab default) */
 const pipOf = id => id === 'XAUUSD' ? 0.1 : id === 'XAGUSD' ? 0.01 : id === 'BTCUSD' ? 1 : isCrypto(id) ? Math.pow(10, -(CRYPTO_DP[id.slice(0,-3)] - 1)) : id.includes('JPY') ? 0.01 : 0.0001;
 /* Running pips from ENTRY. null until the entry price has been touched.
@@ -2626,10 +2661,9 @@ function tradePips(t){
   if(!t || !candles.length || t.status === 'pending' || t.status === 'missed') return null;
   let price, live = false;
   if(t.status === 'be') price = t.entry;            // +30 pips then back to entry, TP1 not reached
-  else if(t.status === 'tp1be') price = t.tp1;     // TP1 was hit: its profit is kept
-  else if(t.status === 'tp2be') price = t.tp2;
-  else if(t.status === 'sl' || t.status === 'tp1sl' || t.status === 'tp2sl') price = t.stop;
-  else if(isFinal(t)) price = t.tp3 || t.tp2 || t.tp1;
+  else if(/^tp[1-3]be$/.test(t.status)) price = t['tp' + tpNo(t.status)];     // TPs already hit: their profit is kept
+  else if(/sl$/.test(t.status)) price = t.stop;
+  else if(isFinal(t)) price = t.tp4 || t.tp3 || t.tp2 || t.tp1;
   else { price = candles[candles.length-1].c; live = true; }
   return {pips:(price - t.entry) * t.dir / pipOf(PID), price, live};
 }
@@ -2649,14 +2683,14 @@ function liveTrade(){
   const prevSt = trade.status;
   if(stepTrade(trade, ranged ? c.h : c.c, ranged ? c.l : c.c, c.t)){
     markEnd(c); store.set('trade', trade); renderTrade();
-    if(trade.status !== prevSt && ['tp','tp1','tp2','tp3'].includes(trade.status)){   // live TP hit on the chart
+    if(trade.status !== prevSt && ['tp','tp1','tp2','tp3','tp4'].includes(trade.status)){   // live TP hit on the chart
       toast(statusText(trade), 6000);
       tpSound(ownEv() ? 'chart'+trade.placed : loadedSigId, trade.status === 'tp' ? 'tp1' : trade.status);
       if(ownEv()) signalEvent(trade.status, chartSig(), 'chart'+trade.placed+':'+trade.status, true);
     }
-    if(trade.status !== prevSt && !ownEv() && ['sl','tp1sl','tp2sl'].includes(trade.status)) toast(statusText(trade), 6000);
-    if(trade.status !== prevSt && ownEv() && ['sl','tp1sl','tp2sl'].includes(trade.status)) signalEvent('sl', chartSig(), 'chart'+trade.placed+':sl');
-    if(trade.status !== prevSt && ownEv() && ['be','tp1be','tp2be'].includes(trade.status)) signalEvent('behit', chartSig(), 'chart'+trade.placed+':behit');
+    if(trade.status !== prevSt && !ownEv() && ['sl','tp1sl','tp2sl','tp3sl'].includes(trade.status)) toast(statusText(trade), 6000);
+    if(trade.status !== prevSt && ownEv() && ['sl','tp1sl','tp2sl','tp3sl'].includes(trade.status)) signalEvent('sl', chartSig(), 'chart'+trade.placed+':sl');
+    if(trade.status !== prevSt && ownEv() && /be$/.test(trade.status)) signalEvent('behit', chartSig(), 'chart'+trade.placed+':behit');
     if(trade.status !== prevSt && ownEv() && trade.status === 'missed') signalEvent('missed', chartSig(), 'chart'+trade.placed+':missed');
     pushAutoStatus();
   }
@@ -2674,8 +2708,9 @@ function replayTrade(){   // catch up on candles that opened while the page was 
 }
 const STATUS = {pending:'Waiting for entry', missed:'Entry missed ✖ (price ran to TP1)', active:'Entry hit · trade running', tp1:'TP1 hit · running to TP2',
   tp:'Take profit hit ✔', tp2:'TP2 hit ✔', tp3:'TP3 hit ✔', sl:'Stop loss hit ✖', tp1sl:'TP1 hit, then stop', tp2sl:'TP2 hit, then stop',
-  be:'BE hit ⚖ (closed at entry)', tp1be:'TP1 hit, then BE hit', tp2be:'TP2 hit, then BE hit'};
-const statusText = t => (t.status === 'tp2' && t.tp3 ? 'TP2 hit · running to TP3' : STATUS[t.status]) + (t.be && !isFinal(t) ? ' · SL moved to BE' : '') + (['be','tp1be','tp2be'].includes(t.status) ? ' @ ' + t.entry.toFixed(DP) : '');
+  be:'BE hit ⚖ (closed at entry)', tp1be:'TP1 hit, then BE hit', tp2be:'TP2 hit, then BE hit',
+  tp4:'TP4 hit ✔', tp3sl:'TP3 hit, then stop', tp3be:'TP3 hit, then BE hit'};
+const statusText = t => (t.status === 'tp2' && t.tp3 ? 'TP2 hit · running to TP3' : t.status === 'tp3' && t.tp4 ? 'TP3 hit · running to TP4' : STATUS[t.status]) + (t.be && !isFinal(t) ? ' · SL moved to BE' : '') + (/be$/.test(t.status) ? ' @ ' + t.entry.toFixed(DP) : '');
 function renderTrade(error){
   const box = $('tradeOut');
   if(!trade){ box.replaceChildren(el('span','muted', error || 'BUY or SELL appears once Entry, SL and TP1 are filled.')); return; }
@@ -2687,14 +2722,15 @@ function renderTrade(error){
     row('Risk per unit', '$'+risk.toFixed(DP)),
     row('Reward : risk (TP1)', (Math.abs(t.tp1-t.entry)/risk).toFixed(2)+' : 1'),
     ...(t.tp2 ? [row('Reward : risk (TP2)', (Math.abs(t.tp2-t.entry)/risk).toFixed(2)+' : 1')] : []),
-    ...(t.tp3 ? [row('Reward : risk (TP3)', (Math.abs(t.tp3-t.entry)/risk).toFixed(2)+' : 1')] : []));
+    ...(t.tp3 ? [row('Reward : risk (TP3)', (Math.abs(t.tp3-t.entry)/risk).toFixed(2)+' : 1')] : []),
+    ...(t.tp4 ? [row('Reward : risk (TP4)', (Math.abs(t.tp4-t.entry)/risk).toFixed(2)+' : 1')] : []));
   box.children[2].lastChild.id = 'livePips'; paintLivePips();
 }
 function applyPick(price){
   tradeForm.elements[pickField].value = price.toFixed(DP);
   // tapping walks through Entry → SL → TP1
   const next = LEVELS[LEVELS.indexOf(pickField)+1];
-  pickField = next && next !== 'tp2' && next !== 'tp3' && !level(next) ? next : null;
+  pickField = next && next !== 'tp2' && next !== 'tp3' && next !== 'tp4' && !level(next) ? next : null;
   hint(pickField ? 'Now tap the '+(pickField==='stop'?'STOP LOSS':'TAKE PROFIT')+' price' : '');
   placeTrade();
 }
@@ -2821,10 +2857,7 @@ $('lyDef').onclick = () => { delete prefs.lay[lyCur]; savePrefs(); lyPane(); run
 function openLayers(){ if(!isVipActive()) return; closeMobilePanel(); lyCur = ''; lyView(); openM('m-layers'); }
 $('layersBtn').onclick = openLayers;
 $('openLayers2').onclick = openLayers;
-document.querySelectorAll('[data-conf]').forEach(x => {
-  x.checked = confTools()[x.dataset.conf];
-  x.onchange = () => { prefs.conf = {...confTools(), [x.dataset.conf]:x.checked}; savePrefs(); lvEdited = false; runAnalysis(); };
-});
+document.querySelectorAll('[data-conf]').forEach(x => { x.checked = true; x.disabled = true; });
 $('swing').value = prefs.swing;
 $('swing').onchange = () => { prefs.swing = +$('swing').value; savePrefs(); runAnalysis(); };
 $('source').value = prefs.source;
@@ -2963,7 +2996,7 @@ let fb = null, fbAuth = null, fbDb = null, fbErr = '', signupName = '', firstAut
 let sess = null;   // session-manager.js
 let user = null, acctData = null, pendingAuto = false, amode = 'in';
 const wasAuto = !!prefs.auto;      // restore Auto Analyze after the saved login is recognised (no credit used)
-const CRED0 = 10;  // free Auto Analyze runs for a standard member
+const CRED0 = 2;  // free Auto Analyze runs for a standard member
 const VIP_URL = 'vip.html';
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const credits = () => acctData ? (Number.isFinite(acctData.credits) ? acctData.credits : CRED0) : 0;
@@ -3155,9 +3188,9 @@ let evDocs = [], notifTab = 'main';   // signal alerts of this device (TP / SL /
 var loadedSigId = '';   // id of the signal whose levels are on the chart now (so live edits can re-draw it); var: read by early handlers
 try{ if(trade) loadedSigId = String(store.get('sigLink', '') || ''); }catch(e){}
 const sigEdits = new Map(), sigFlash = new Set();   // session-only: id -> {at, labels}; ids to flash on the next render
-const SIG_FIELDS = [['pair','Pair'],['dir','Direction'],['tf','Timeframe'],['st','Status'],['entry','Entry'],['stop','Stop loss'],['tp1','TP1'],['tp2','TP2'],['notes','Notes']];
-const ED_LBL = {pair:'Pair',direction:'Direction',timeframe:'Timeframe',status:'Status',entry:'Entry',stopLoss:'Stop loss',tp1:'TP1',tp2:'TP2',note:'Notes'};
-const CHART_KEYS = ['pid','entry','stop','tp1','tp2'];
+const SIG_FIELDS = [['pair','Pair'],['dir','Direction'],['tf','Timeframe'],['st','Status'],['entry','Entry'],['stop','Stop loss'],['tp1','TP1'],['tp2','TP2'],['tp3','TP3'],['tp4','TP4'],['notes','Notes']];
+const ED_LBL = {pair:'Pair',direction:'Direction',timeframe:'Timeframe',status:'Status',entry:'Entry',stopLoss:'Stop loss',tp1:'TP1',tp2:'TP2',tp3:'TP3',tp4:'TP4',note:'Notes'};
+const CHART_KEYS = ['pid','entry','stop','tp1','tp2','tp3','tp4'];
 const TZ = 'Asia/Colombo';
 const LOCK_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
@@ -3234,7 +3267,7 @@ function checkExpiry(){
       .then(() => toast('Your VIP membership has expired.'))
       .catch(e => console.warn('Could not sync VIP expiry', e));
   }
-  renderVip(); renderSignals(); renderNotifs();
+  renderVip(); startSignals(); renderResults(); renderNotifs();
 }
 function renderVip(){
   const a = acctData || {}, now = Date.now(), ex = toMs(a.vipExpiresAt), st = toMs(a.vipStart), active = isVipActive();
@@ -3518,6 +3551,7 @@ function startWatchers(){
     checkExpiry();
     if(!$('m-acct').hidden) renderAcct();
     syncCheckin();
+    if(isVipActive() !== !!unsubSig) startSignals();
     if(vipKey() !== was){ catchUpTp(); renderSignals(); renderResults(); renderNotifs(); paintPush(); reconcileLoadedSignal(); }
   }, e => console.warn('User listener', e));
   unsubNotif = Fs.onSnapshot(Fs.query(Fs.collection(fbDb,'notifications'), Fs.orderBy('createdAt','desc'), Fs.limit(50)), snap => {
@@ -3600,11 +3634,11 @@ $('sndSave').onclick = () => {
 };
 
 /* ---- Signals ---- */
-const ST_LBL = {active:'Active', tp1:'TP1 Hit', tp2:'TP2 Hit', sl:'SL Hit', be:'BE Hit', closed:'Closed'};
-const ST_CLS = {active:'active', tp1:'tp', tp2:'tp', sl:'sl', be:'closed', closed:'closed'};
+const ST_LBL = {active:'Active', tp1:'TP1 Hit', tp2:'TP2 Hit', tp3:'TP3 Hit', tp4:'TP4 Hit', sl:'SL Hit', be:'BE Hit', closed:'Closed'};
+const ST_CLS = {active:'active', tp1:'tp', tp2:'tp', tp3:'tp', tp4:'tp', sl:'sl', be:'closed', closed:'closed'};
 function stKey(v){
   const t = String(v || 'active').toLowerCase().replace(/[\s_-]+/g,'');
-  if(/^tp2/.test(t)) return 'tp2';
+  if(/^tp[234]/.test(t)) return t.slice(0,3);
   if(/^tp/.test(t)) return 'tp1';
   if(/^sl|^stop/.test(t)) return 'sl';
   if(/^be|breakeven/.test(t)) return 'be';
@@ -3622,18 +3656,21 @@ function sigNorm(id, d){
   const num = v => { const n = Number(String(v).replace(/,/g,'')); return Number.isFinite(n) && n > 0 ? n : 0; };
   const raw = String(g('pair','symbol','instrument')), pid0 = raw.toUpperCase().replace(/[^A-Z]/g,''), pid = pid0 === 'GOLD' ? 'XAUUSD' : pid0;
   const known = PAIRS.find(p => p[0] === pid);
-  const entry = num(g('entry','entryPrice')), stop = num(g('stopLoss','sl','stop','stoploss')), tp1 = num(g('tp1','takeProfit1','takeProfit','tp')), tp2 = num(g('tp2','takeProfit2'));
+  const entry = num(g('entry','entryPrice')), stop = num(g('stopLoss','sl','stop','stoploss')), tp1 = num(g('tp1','takeProfit1','takeProfit','tp')), tp2 = num(g('tp2','takeProfit2')), tp3 = num(g('tp3','takeProfit3')), tp4 = num(g('tp4','takeProfit4'));
+  const st = stKey(g('status')), tpHit = /^tp/.test(st) ? +st[2] : st === 'active' ? 0 : Math.min(4, Math.max(0, Number(d.tpHit) || 0));
   let dir = String(g('direction','type','side')).toUpperCase();
   dir = /BUY|LONG/.test(dir) ? 'BUY' : /SELL|SHORT/.test(dir) ? 'SELL' : (entry && stop ? (stop < entry ? 'BUY' : 'SELL') : 'BUY');
   const tf = String(g('timeframe','tf','interval'));
-  return {id, pid, pair:known ? known[1] : (raw || '—'), dir, tf:tf ? tf.toUpperCase() : '', tfId:tfId(tf), entry, stop, tp1, tp2,
-    st:stKey(g('status')), ms:toMs(g('createdAt','publishedAt','timestamp')), notes:String(g('notes','note','comment') || ''),
+  return {id, pid, pair:known ? known[1] : (raw || '—'), dir, tf:tf ? tf.toUpperCase() : '', tfId:tfId(tf), entry, stop, tp1, tp2, tp3, tp4, tpHit,
+    st, ms:toMs(g('createdAt','publishedAt','timestamp')), notes:String(g('notes','note','comment') || ''),
     edAt:toMs(d.editedAt), edFields:Array.isArray(d.editedFields) ? d.editedFields : []};
 }
 function startSignals(){
   if(unsubSig){ try{ unsubSig(); }catch{} unsubSig = null; }
   sigFirst = true;
   if(!fb){ sigState = 'error'; sigErr = fbErr || 'Could not connect to the signal feed.'; renderSignals(); return; }
+  // only VIP members may read the signals collection (Firestore rules), so others do not subscribe
+  if(!isVipActive()){ sigDocs = []; sigState = 'locked'; sigErr = ''; renderSignals(); return; }
   if(!sigDocs.length) sigState = 'idle';
   const Fs = fb.Fs;
   try{
@@ -3652,7 +3689,7 @@ function startSignals(){
       if(!sigFirst && isVipActive()) snap.docChanges().forEach(ch => {   // admin marked a signal TP1 / TP2
         if(ch.type !== 'modified' || ch.doc.metadata.hasPendingWrites) return;
         const s = sigDocs.find(x => x.id === ch.doc.id), o = prevSigs.get(ch.doc.id);
-        if(!s || !o || s.st === o.st || !(s.st === 'tp1' || s.st === 'tp2' || s.st === 'sl' || s.st === 'be')) return;
+        if(!s || !o || s.st === o.st || !(/^tp/.test(s.st) || s.st === 'sl' || s.st === 'be')) return;
         signalEvent(s.st === 'be' ? 'behit' : s.st, s, s.id+':'+s.st+(s.st === 'be' ? 'hit' : ''));
       });
       sigFirst = false; catchUpTp(); renderSignals(); renderResults(); sigFlash.clear();
@@ -3679,11 +3716,12 @@ function sigCard(s, vip){
   const edLabels = ed ? ed.labels : s.edFields.map(k => ED_LBL[k]).filter(Boolean);
   if(sigFlash.has(s.id)) c.classList.add('flash');
   if(edAt) top.append(el('span','sedit','Signal Edited'));
-  top.append(el('span','sst ' + ST_CLS[s.st], ST_LBL[s.st]));
+  top.append(el('span','sst ' + ST_CLS[s.st], (s.tpHit && (s.st === 'be' || s.st === 'sl') ? 'TP' + s.tpHit + ' Hit · ' : '') + ST_LBL[s.st]));
   const lv = el('div','lvls');
   const mk = (k, v, cls) => { const d = el('div','lvl ' + cls + (vip ? '' : ' lock')); d.append(el('span','',k), el('b','', vip ? fv(v, s.pid) : '••••')); return d; };
   lv.append(mk('Entry', s.entry, ''), mk('Stop loss', s.stop, 'sl'), mk('TP1', s.tp1, 'tp'));
-  if(s.tp2) lv.append(mk('TP2', s.tp2, 'tp'));
+  for(const k of [2,3,4]) if(s['tp'+k]) lv.append(mk('TP'+k, s['tp'+k], 'tp'));
+  if(vip) [...lv.children].slice(2, 2 + s.tpHit).forEach((d, i) => d.firstChild.textContent += ' ✔ +' + tpPips(s, 'tp'+(i+1)) + ' pips');
   c.append(top);
   if(edAt) c.append(el('div','sigeditnote','Edited ' + fmtTime(edAt) + (edLabels.length ? ' · ' + edLabels.join(', ') + ' changed' : '')));
   c.append(lv);
@@ -3714,7 +3752,7 @@ function renderSignals(){
   const vip = isVipActive(), dot = $('sigLiveDot');
   if(sigState === 'live'){ dot.className = 'dot on'; $('sigLive').textContent = 'Live · '+sigDocs.length+' signal'+(sigDocs.length === 1 ? '' : 's'); }
   else if(sigState === 'error'){ dot.className = 'dot off'; $('sigLive').textContent = 'Not connected'; }
-  else{ dot.className = 'dot'; $('sigLive').textContent = 'Connecting…'; }
+  else{ dot.className = 'dot'; $('sigLive').textContent = vip ? 'Connecting…' : 'Locked'; }
 
   const gate = el('div','lockb' + (vip ? ' ok' : '')), txt = el('div','lt'), inner = el('div');
   if(vip){
@@ -3724,8 +3762,8 @@ function renderSignals(){
   }else{
     const expired = !!user && acctData && (acctData.vipStatus === 'expired' || (toMs(acctData.vipExpiresAt) > 0 && toMs(acctData.vipExpiresAt) <= Date.now()));
     inner.append(el('b','', !user ? 'Sign in to unlock signals' : expired ? 'VIP membership expired' : 'VIP access required'),
-      el('span','', !user ? 'Entry, stop loss, targets, notes and one-tap chart loading are for active VIP members. Previews show pair, direction and status.'
-        : 'Entry, stop loss, targets, notes and one-tap chart loading need an active VIP membership. Previews show pair, direction and status.'));
+      el('span','', !user ? 'Entry, stop loss, targets, notes and one-tap chart loading are for active VIP members.'
+        : 'Entry, stop loss, targets, notes and one-tap chart loading need an active VIP membership.'));
     txt.innerHTML = LOCK_ICO; txt.append(inner);
     const b = el('button','btn primary', user ? 'Get VIP' : 'Log In'); b.type = 'button';
     b.onclick = () => { if(user){ location.href = VIP_URL; return; } closeM('m-signals'); if(false) openAcct(); else { pendingSignals = true; openAuth('Log in to view VIP signals'); } };
@@ -3734,6 +3772,7 @@ function renderSignals(){
   if(vip) gate.append(txt);
   $('sigGate').replaceChildren(gate);
 
+  if(!vip) return list.replaceChildren();
   const shown = sigFilter === 'active' ? sigDocs.filter(s => s.st === 'active') : sigDocs;
   if(sigState === 'error' && !sigDocs.length) return list.replaceChildren(el('div','sigempty', sigErr));
   if(sigState !== 'live' && !sigDocs.length) return list.replaceChildren(el('div','sigempty','Loading signals…'));
@@ -3753,15 +3792,15 @@ function loadSignal(s){
   if(!isVipActive()){ toast('An active VIP membership is required.'); return; }
   const known = PAIRS.find(p => p[0] === s.pid);
   if(!known){ toast((s.pair || 'This pair')+' is not on the chart list yet.'); return; }
-  const side = tradeSide(s.entry, s.stop, s.tp1, s.tp2);
+  const side = tradeSide(s.entry, s.stop, s.tp1, s.tp2, s.tp3, s.tp4);
   const fr = FRAMES.some(f => f[1] === s.tfId) ? s.tfId : '';
   const pairChange = known[0] !== PID, frameChange = !!fr && prefs.frame !== fr;
   ['m-signals','m-news','m-notif','m-results'].forEach(closeM);
   if(fr){ prefs.frame = fr; savePrefs(); paintToolbar(); }
   lvPlaced = false; pickField = null; hint('');
-  sigPending = side.error ? null : {pid:known[0], trade:{entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2}, at:s.ms};
+  sigPending = side.error ? null : {pid:known[0], trade:{entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4}, at:s.ms};
   if(pairChange) setPair(known[0]);            // resets the form and reloads the chart
-  fillTrade({entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2});
+  fillTrade({entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4});
   setSigLink(side.error ? '' : s.id, s.ms);
   if(!prefs.auto){ sigAutoOn = true; store.set('sigAutoOn', true); setAuto(true); }   // VIP only (checked above): no credit is spent, analysis shows with the signal
   if(!pairChange && (frameChange || histNeeded())) loadChart();  // candles reload (older ones too), then runAnalysis() uses the signal time
@@ -3802,8 +3841,8 @@ function unloadSignal(){
 /* Put a signal's levels on the chart without touching the user's panels, timeframe or open modals */
 function syncLoadedSignal(s){
   const known = PAIRS.find(p => p[0] === s.pid);
-  if(!known || tradeSide(s.entry, s.stop, s.tp1, s.tp2).error) return false;   // keep what is drawn if the new levels are unusable
-  const lvls = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2}, pairChange = known[0] !== PID;
+  if(!known || tradeSide(s.entry, s.stop, s.tp1, s.tp2, s.tp3, s.tp4).error) return false;   // keep what is drawn if the new levels are unusable
+  const lvls = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4}, pairChange = known[0] !== PID;
   lvPlaced = false; pickField = null; hint('');
   sigPending = {pid:known[0], trade:lvls, at:s.ms};
   if(pairChange) setPair(known[0]);            // resets the form and reloads the chart, which applies sigPending
@@ -3817,7 +3856,7 @@ function syncLoadedSignal(s){
 function reconcileLoadedSignal(){
   if(!loadedSigId || !trade || sigPending || sigState !== 'live' || !isVipActive()) return;
   const s = sigDocs.find(x => x.id === loadedSigId); if(!s) return;
-  if(s.pid === PID && s.entry === trade.entry && s.stop === trade.stop && s.tp1 === trade.tp1 && (s.tp2 || 0) === (trade.tp2 || 0) && (!s.ms || trade.placed === s.ms)) return;
+  if(s.pid === PID && s.entry === trade.entry && s.stop === trade.stop && s.tp1 === trade.tp1 && (s.tp2 || 0) === (trade.tp2 || 0) && (s.tp3 || 0) === (trade.tp3 || 0) && (s.tp4 || 0) === (trade.tp4 || 0) && (!s.ms || trade.placed === s.ms)) return;
   if(syncLoadedSignal(s)) toast('Signal Edited: ' + s.pair + ' ' + s.dir + ' · chart levels updated', 6000);
 }
 function onSigEdits(snap, prev){
@@ -3850,16 +3889,18 @@ const EVT = {
   behit:['Break-even hit','Price came back to entry. Trade closed at break-even.','BE'],
   tp:['Take profit hit','Your take profit was reached.','TP'],
   tp1:['TP1 hit','Take profit 1 reached. You can move your stop loss to break-even.','TP'],
-  tp2:['TP2 hit','Take profit 2 reached. Target complete.','TP'],
+  tp2:['TP2 hit','Take profit 2 reached.','TP'],
+  tp3:['TP3 hit','Take profit 3 reached.','TP'],
+  tp4:['TP4 hit','Take profit 4 reached. Target complete.','TP'],
   sl:['Stop loss hit','The stop loss was hit.','SL'],
   be:['Move SL to break-even','Price is +' + BE_PIPS + ' pips in profit. Move your stop loss to the entry price to protect the trade.','BE']
 };
 /* Profit of a signal that hit TP1 / TP2, in pips (entry to the level that was hit) */
-const tpPips = (s, lvl) => { const t = lvl === 'tp2' && s.tp2 ? s.tp2 : s.tp1;
+const tpPips = (s, lvl) => { const t = s && (s[lvl] || s.tp1);
   return s && s.entry && t && s.pid ? Math.round(Math.abs(t - s.entry) / pipOf(s.pid) * 10) / 10 : 0; };
 const evKey = () => 'sigEv.' + (user ? user.uid : '');
-const evText = ev => { const x = EVT[ev.type] || ['Signal update','','']; return {title:x[0] + ' · ' + ev.pair + ' ' + ev.dir, text:(ev.pips ? 'Profit +' + ev.pips + ' pips. ' : '') + x[1], tag:x[2]}; };
-const chartSig = () => ({chart:true, id:'chart' + trade.placed, pair:PAIR[1], dir:trade.dir > 0 ? 'BUY' : 'SELL'});
+const evText = ev => { const x = EVT[ev.type] || ['Signal update','','']; const head = ev.hit ? 'TP' + ev.hit + ' hit, then ' + (ev.type === 'sl' ? 'SL' : 'BE') + ' hit' : x[0]; return {title:head + ' · ' + ev.pair + ' ' + ev.dir, text:(ev.pips ? 'Profit +' + ev.pips + ' pips. ' : '') + x[1], tag:x[2]}; };
+const chartSig = () => ({chart:true, id:'chart' + trade.placed, pid:PID, pair:PAIR[1], dir:trade.dir > 0 ? 'BUY' : 'SELL', entry:trade.entry, tp1:trade.tp1, tp2:trade.tp2, tp3:trade.tp3, tp4:trade.tp4, tpHit:tpNo(trade.status)});
 async function systemEventAlert(ev){   // phone / desktop notification while the tab is hidden
   try{
     if(perm() !== 'granted' || !document.hidden) return;
@@ -3870,28 +3911,30 @@ async function systemEventAlert(ev){   // phone / desktop notification while the
 }
 /* One alert per signal and event. recordOnly = the caller already showed the toast and played the sound. */
 function signalEvent(type, sig, key, recordOnly){
+  if(!isVipActive()) return false;   // TP / SL / BE alerts are a VIP feature
   if(user && evDocs.some(e => e.key === key)) return false;
   const ev = {key, type, pair:sig.pair, dir:sig.dir, sigId:sig.chart ? '' : sig.id, ms:Date.now(), read:false};
-  if(!sig.chart && (type === 'tp1' || type === 'tp2' || type === 'tp')){ const pp = tpPips(sig, type); if(pp) ev.pips = pp; }
+  if((type === 'behit' || type === 'sl') && sig.tpHit) ev.hit = sig.tpHit;
+  if(/^tp/.test(type) || ev.hit){ const pp = tpPips(sig, ev.hit ? 'tp' + ev.hit : type); if(pp) ev.pips = pp; }
   if(user){
     evDocs = [ev, ...evDocs].slice(0, 100); store.set(evKey(), evDocs); renderNotifs();
     const b = $('bellBtn'); b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring');
   }
   if(!recordOnly){
     toast(evText(ev).title + (ev.pips ? ' · +' + ev.pips + ' pips' : ''), 7000);
-    if(type === 'tp1' || type === 'tp2' || type === 'tp') tpSound(key, type === 'tp' ? 'tp1' : type); else if(type !== 'missed') alertSound('sig');
+    if(/^tp/.test(type)) tpSound(key, type === 'tp' ? 'tp1' : type); else if(type !== 'missed') alertSound('sig');
   }
   systemEventAlert(ev);
   return true;
 }
 /* Replay a published signal on the loaded candles (same rules as the chart trade): was entry touched, how far did price run in profit */
 function simSignal(s){
-  const side = tradeSide(s.entry, s.stop, s.tp1, s.tp2);
+  const side = tradeSide(s.entry, s.stop, s.tp1, s.tp2, s.tp3, s.tp4);
   if(side.error || s.pid !== PID || !candles.length || (s.ms && s.ms < candles[0].t)) return null;
   let k = candles.length - 1;
   if(s.ms) for(let i = candles.length-1; i >= 0; i--) if(candles[i].t <= s.ms){ k = i; break; }
   const pip = pipOf(PID), ref = candles[k];
-  const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry, pip};
+  const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry, pip};
   stepTrade(t, ref.c, ref.c, ref.t);
   let mfe = 0;
   for(let i = k+1; i < candles.length && !isFinal(t); i++){
@@ -3905,8 +3948,9 @@ function simSignal(s){
 function catchUpTp(){
   if(!user || sigState !== 'live' || !isVipActive()) return;
   for(const s of sigDocs){
-    if((s.st !== 'tp1' && s.st !== 'tp2') || !s.edAt || Date.now() - s.edAt > 864e5) continue;
-    signalEvent(s.st, s, s.id + ':' + s.st, true);
+    const be = s.st === 'be' && s.tpHit;
+    if((!/^tp/.test(s.st) && !be) || !s.edAt || Date.now() - s.edAt > 864e5) continue;
+    signalEvent(be ? 'behit' : s.st, s, s.id + ':' + s.st + (be ? 'hit' : ''), true);
   }
 }
 let beAt = 0;
@@ -3963,7 +4007,7 @@ function announce(n){
   toast(t.length > 140 ? t.slice(0,137)+'…' : t, 6000);
 }
 function renderNotifs(){
-  const list = user ? notifDocs.filter(notifMatches) : [], evs = user ? evDocs : [];
+  const list = user ? notifDocs.filter(notifMatches) : [], evs = user && isVipActive() ? evDocs : [];
   const uMain = list.filter(n => !isRead(n)).length, uSig = evs.filter(e => !e.read).length, unread = uMain + uSig, bdg = $('bellBdg');
   bdg.hidden = !unread; bdg.textContent = unread > 9 ? '9+' : String(unread);
   $('bellBtn').setAttribute('aria-label', 'Notifications' + (unread ? ', '+unread+' unread' : ''));
@@ -3974,7 +4018,7 @@ function renderNotifs(){
   $('notifAll').disabled = !cur;
   const box = $('notifList');
   if(notifTab === 'sig'){
-    box.replaceChildren(...(evs.length ? evs.map(evItem) : [el('div','sigempty','No signal alerts yet. TP hit, SL hit and "move SL to break-even" alerts appear here.')]));
+    box.replaceChildren(...(evs.length ? evs.map(evItem) : [el('div','sigempty', isVipActive() ? 'No signal alerts yet. TP hit, SL hit and "move SL to break-even" alerts appear here.' : 'Signal alerts (TP, SL and break-even) are for active VIP members only.')]));
     return;
   }
   if(!list.length){
@@ -4001,11 +4045,19 @@ $('notifAll').onclick = () => {
 document.querySelectorAll('#nTabs [data-nt]').forEach(b => b.onclick = () => { notifTab = b.dataset.nt; renderNotifs(); });
 
 /* ================= Results: every Auto Analyze signal, sorted by how it ended ================= */
-var resDocs = [], unsubRes = null, resState = 'idle', resErr = '', resFilter = 'all';
+var resDocs = [], unsubRes = null, resState = 'idle', resErr = '', resFilter = 'all', resSrc = 'auto', resDay = '';   // resDay: 'YYYY-MM-DD' (Sri Lanka date), '' = all time
 const RES_LBL = {running:'Running', tp:'TP1 hit ✔', tp2:'TP2 hit ✔', tp3:'TP3 hit ✔', tp1sl:'TP1 hit, then stop', tp2sl:'TP2 hit, then stop', tp1be:'TP1 hit, then BE', tp2be:'TP2 hit, then BE',
-  sl:'SL hit', be:'BE hit', missed:'Entry missed', expired:'Expired'};
+  tp4:'TP4 hit ✔', tp3sl:'TP3 hit, then stop', tp3be:'TP3 hit, then BE', sl:'SL hit', be:'BE hit', missed:'Entry missed', expired:'Expired'};
 function resLabel(st){ return RES_LBL[st] || 'Closed'; }
-function resCat(st){ return st === 'missed' ? 'missed' : st === 'sl' ? 'sl' : st === 'be' ? 'be' : /^tp/.test(st) ? 'tp' : st === 'expired' ? 'expired' : 'running'; }
+function resCat(st){ return st === 'closed' ? 'expired' : st === 'missed' ? 'missed' : st === 'sl' ? 'sl' : st === 'be' ? 'be' : /^tp/.test(st) ? 'tp' : st === 'expired' ? 'expired' : 'running'; }
+/* team signals: how each one ended, keeping the highest TP it reached */
+function adminItems(){
+  return sigDocs.map(s => {
+    const n = s.tpHit, status = s.st === 'active' ? 'running' : s.st === 'be' ? (n ? 'tp'+n+'be' : 'be') : s.st === 'sl' ? (n ? 'tp'+n+'sl' : 'sl') : n ? 'tp'+n : 'closed';
+    return {...s, status, createdMs:s.ms, doneAt:s.st === 'active' ? 0 : s.edAt};
+  }).sort((x, y) => y.createdMs - x.createdMs);
+}
+const resMatch = (x, k) => k === 'be' ? /be$/.test(x.status) : resCat(x.status) === k;
 function resItems(){
   const seen = new Set(), out = [];
   const add = x => { const k = x.pid + ':' + x.createdMs; if(!x.createdMs || seen.has(k)) return; seen.add(k); out.push(x); };
@@ -4015,13 +4067,47 @@ function resItems(){
     add({...d, status: d.done ? d.status : live ? 'running' : 'expired', doneAt: d.done ? d.doneAt : live ? 0 : d.createdMs + AUTO_MAX_H*36e5});
     histOf(d).forEach(h => add({...h, pid: h.pid || d.pid}));
   }
-  for(const s of sigDocs){   // signals published by the team that reached TP1 / TP2
-    if(s.st !== 'tp1' && s.st !== 'tp2') continue;
-    add({pid:s.pid, pair:s.pair, dir:s.dir, tf:s.tf, entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2,
-      status: s.st === 'tp2' ? 'tp2' : 'tp', createdMs:s.ms, doneAt:s.edAt || s.ms, pips:tpPips(s, s.st)});
-  }
   return out.sort((x, y) => y.createdMs - x.createdMs);
 }
+const resKey = ms => new Intl.DateTimeFormat('en-CA', {timeZone:TZ, year:'numeric', month:'2-digit', day:'2-digit'}).format(ms);
+const tpReached = x => x.tpHit || (x.status === 'tp' ? 1 : tpNo(x.status));
+/* How one signal counts in the P&L report: the highest TP reached is its profit, a plain SL is its loss, BE is zero */
+function outcome(x){
+  const n = tpReached(x);
+  if(n) return {k:'win', pips:tpPips(x, 'tp'+n)};
+  if(x.status === 'sl') return {k:'sl', pips:x.entry && x.stop && x.pid ? -Math.round(Math.abs(x.entry - x.stop) / pipOf(x.pid) * 10) / 10 : 0};
+  return {k:['be','missed','running'].includes(x.status) ? x.status : 'other', pips:0};
+}
+function tally(items){
+  const t = {win:0, sl:0, be:0, missed:0, running:0, other:0, profit:0, loss:0};
+  for(const x of items){ const o = outcome(x); t[o.k]++; if(o.pips > 0) t.profit += o.pips; else t.loss += o.pips; }
+  t.trades = t.win + t.sl + t.be; t.net = t.profit + t.loss;
+  return t;
+}
+const signPips = v => (v > 0.05 ? '+' : v < -0.05 ? '-' : '') + Math.abs(v).toFixed(1);
+const tone2 = v => v > 0.05 ? 'up' : v < -0.05 ? 'down' : '';
+function resReport(items){
+  const t = tally(items), box = el('div', 'rrep');
+  box.append(el('h4', '', 'P&L report · ' + (resDay ? fmtDate(Date.parse(resDay + 'T12:00:00+05:30')) : 'All time')));
+  box.append(el('div', 'rnet ' + tone2(t.net), signPips(t.net) + ' pips'));
+  const grid = el('div', 'rgrid');
+  [['Trades taken', t.trades], ['TP wins', t.win, 'up'], ['SL hit', t.sl, 'down'], ['Profit pips', signPips(t.profit), 'up'], ['Loss pips', signPips(t.loss), 'down'],
+   ['Win rate', t.win + t.sl ? Math.round(t.win / (t.win + t.sl) * 100) + '%' : '—'], ['BE only', t.be], ['Missed', t.missed], ['Running', t.running]].forEach(([k, v, c]) => {
+    const d = el('div'); d.append(el('span', '', k), el('b', c || '', String(v))); grid.append(d); });
+  box.append(grid);
+  const pairs = new Map();
+  items.forEach(x => { const k = x.pair || x.pid; if(!pairs.has(k)) pairs.set(k, []); pairs.get(k).push(x); });
+  const rows = [...pairs].map(([k, l]) => [k, tally(l)]).filter(r => r[1].trades).sort((a, b) => b[1].trades - a[1].trades);
+  if(rows.length){
+    const tb = el('table'), head = el('tr');
+    ['Pair','Trades','TP','SL','BE','Pips'].forEach(h => head.append(el('th', '', h))); tb.append(head);
+    rows.forEach(([k, p]) => { const tr = el('tr'); [k, p.trades, p.win, p.sl, p.be].forEach(v => tr.append(el('td', '', String(v)))); tr.append(el('td', tone2(p.net), signPips(p.net))); tb.append(tr); });
+    box.append(tb);
+  }
+  box.append(el('p', 'muted', 'Dates are the day the signal was published (Sri Lanka time). A signal that reached a TP counts that TP as profit. Missed and running signals are not counted as trades.'));
+  return box;
+}
+function setResDay(d){ resDay = d > resKey(Date.now()) ? resKey(Date.now()) : d; renderResults(); }
 function resCard(x){
   const cat = resCat(x.status), buy = x.dir > 0 || x.dir === 'BUY';
   const c = el('article', 'sig ' + (buy ? 'buy' : 'sell')), top = el('div', 'sigtop');
@@ -4030,10 +4116,16 @@ function resCard(x){
   top.append(el('span', 'sst ' + ({tp:'tp', sl:'sl', be:'closed', missed:'miss', expired:'closed', running:'active'})[cat], resLabel(x.status)));
   const lv = el('div', 'lvls');
   const lvl = (k, v, cls) => { const d = el('div', 'lvl ' + cls); d.append(el('span', '', k), el('b', '', fv(v, x.pid))); return d; };
-  lv.append(lvl('Entry', x.entry, ''), lvl('Stop loss', x.stop, 'sl'), lvl('TP1', x.tp1, 'tp'));
-  if(x.tp2) lv.append(lvl('TP2', x.tp2, 'tp'));
-  const pips = x.pips || (cat === 'tp' ? tpPips(x, /^tp2/.test(x.status) ? 'tp2' : 'tp1') : 0);
-  if(pips){ const d = el('div', 'lvl tp'); d.append(el('span', '', 'Profit'), el('b', '', '+' + pips + ' pips')); lv.append(d); }
+  lv.append(lvl('Entry', x.entry, ''), lvl('Stop loss', x.stop, 'sl'));
+  const hit = tpReached(x);
+  for(const k of [1,2,3,4]) if(x['tp'+k]){
+    const d = lvl('TP'+k, x['tp'+k], 'tp');
+    if(k <= hit) d.firstChild.textContent += ' ✔ +' + tpPips(x, 'tp'+k) + ' pips';
+    lv.append(d);
+  }
+  const pips = outcome(x).pips;
+  if(/be$/.test(x.status)){ const d = el('div', 'lvl'); d.append(el('span', '', 'Break-even'), el('b', '', 'BE hit ✔')); lv.append(d); }
+  if(pips){ const d = el('div', 'lvl ' + (pips > 0 ? 'tp' : 'sl')); d.append(el('span', '', pips > 0 ? 'Profit' : 'Loss'), el('b', '', signPips(pips) + ' pips')); lv.append(d); }
   const foot = el('div', 'sigfoot');
   foot.append(el('span', 'muted small', 'Generated ' + fmtTime(x.createdMs)));
   if(x.doneAt) foot.append(el('span', 'muted small', 'Closed ' + fmtTime(x.doneAt)));
@@ -4042,27 +4134,41 @@ function resCard(x){
 }
 function renderResults(){
   const list = $('resList'); if(!list) return;
-  const items = resItems(), n = k => items.filter(x => resCat(x.status) === k).length;
-  $('resLiveDot').className = 'dot' + (resState === 'live' ? ' on' : resState === 'error' ? ' off' : '');
-  $('resLive').textContent = resState === 'live' ? 'Live · ' + items.length + ' signal' + (items.length === 1 ? '' : 's') : resState === 'error' ? 'Not connected' : 'Connecting…';
-  $('resSeg').replaceChildren(...[['all','All',items.length], ['tp','TP hit',n('tp')], ['sl','SL hit',n('sl')], ['be','BE',n('be')], ['missed','Missed',n('missed')], ['running','Running',n('running')]].map(([k, t, c]) => {
-    const b = el('button', '', t + ' ' + c); b.type = 'button'; b.dataset.f = k; b.setAttribute('aria-pressed', resFilter === k); return b;
+  const admin = resSrc === 'admin', all = admin ? adminItems() : resItems(), items = resDay ? all.filter(x => resKey(x.createdMs) === resDay) : all, n = k => items.filter(x => resMatch(x, k)).length;
+  const state = admin ? sigState : resState, error = admin ? sigErr : resErr;
+  $('resLiveDot').className = 'dot' + (state === 'live' ? ' on' : state === 'error' ? ' off' : '');
+  $('resLive').textContent = state === 'live' ? 'Live · ' + items.length + ' signal' + (items.length === 1 ? '' : 's') : state === 'error' ? 'Not connected' : 'Connecting…';
+  $('resSeg').replaceChildren(...[['all','All',items.length], ['tp','TP hit',n('tp')], ['sl','SL hit',n('sl')], ['be','BE',n('be')], ...(admin ? [] : [['missed','Missed',n('missed')]]), ['running','Running',n('running')]].map(([k, t, c]) => {
+    const b = el('button', '', t); b.append(el('b', '', String(c))); b.type = 'button'; b.dataset.f = k; b.setAttribute('aria-pressed', resFilter === k); return b;
   }));
   const locked = !isVipActive();
-  $('resSeg').hidden = locked; $('resLive').hidden = locked; $('resLiveDot').hidden = locked;
+  $('resSeg').hidden = locked; $('resSrc').hidden = locked; $('resDate').hidden = locked;
+  const today = resKey(Date.now()), yday = resKey(Date.now() - 864e5);
+  $('resDay').value = resDay; $('resDay').max = today;
+  $('resDate').querySelectorAll('[data-day]').forEach(b => b.setAttribute('aria-pressed', resDay === (b.dataset.day === 'all' ? '' : b.dataset.day === '0' ? today : yday)));
+  $('resDate').querySelector('[data-step="1"]').disabled = !resDay || resDay >= today;
+  $('resRep').replaceChildren(...(!locked && state === 'live' && items.length ? [resReport(items)] : [])); $('resLive').hidden = locked; $('resLiveDot').hidden = locked;
   if(!user) return list.replaceChildren(el('div', 'sigempty', 'Log in with a VIP account to see signal results.'));
   if(locked){
     const b = el('button', 'btn primary', 'Get VIP'); b.type = 'button'; b.onclick = () => { location.href = VIP_URL; };
     const box = el('div', 'sigempty', 'Results are for active VIP members only. '); box.append(b);
     return list.replaceChildren(box);
   }
-  if(resState === 'error') return list.replaceChildren(el('div', 'sigempty', resErr));
-  if(resState !== 'live') return list.replaceChildren(el('div', 'sigempty', 'Loading results…'));
-  const shown = resFilter === 'all' ? items : items.filter(x => resCat(x.status) === resFilter);
-  if(!shown.length) return list.replaceChildren(el('div', 'sigempty', items.length ? 'No signals in this category yet.' : 'No signals yet. Results appear here once members generate signals with Auto Analyze.'));
+  if(state === 'error') return list.replaceChildren(el('div', 'sigempty', error));
+  if(state !== 'live') return list.replaceChildren(el('div', 'sigempty', 'Loading results…'));
+  const shown = resFilter === 'all' ? items : items.filter(x => resMatch(x, resFilter));
+  if(!shown.length) return list.replaceChildren(el('div', 'sigempty', items.length ? 'No signals in this category yet.' : resDay ? 'No signals on this date.' : admin ? 'No team signals yet.' : 'No signals yet. Results appear here once members generate signals with Auto Analyze.'));
   list.replaceChildren(...shown.map(resCard));
 }
 $('resSeg').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if(!b) return; resFilter = b.dataset.f; renderResults(); });
+$('resSrc').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if(!b) return; resSrc = b.dataset.s; resFilter = 'all';
+  $('resSrc').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderResults(); });
+$('resDate').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.day) setResDay(b.dataset.day === 'all' ? '' : resKey(Date.now() - b.dataset.day * 864e5));
+  else setResDay(resKey(Date.parse((resDay || resKey(Date.now())) + 'T12:00:00+05:30') + b.dataset.step * 864e5));
+});
+$('resDay').addEventListener('change', e => setResDay(e.target.value));
 function openResults(){ renderResults(); openM('m-results'); }
 function startResults(){
   stopResults();
@@ -4145,7 +4251,7 @@ async function finishAuto(pid, ms, st){
 let resAt = 0;
 async function resolveShared(force){
   const sg = sharedSig;
-  if(!fb || !user || !sg || sg.done || sg.pid !== PID || !candles.length || !autoLive(sg)) return false;
+  if(!fb || !user || !isVipActive() || !sg || sg.done || sg.pid !== PID || !candles.length || !autoLive(sg)) return false;
   if(!force && Date.now() - resAt < 4000) return false;
   resAt = Date.now();
   const r = simSignal({pid:sg.pid, entry:sg.entry, stop:sg.stop, tp1:sg.tp1, tp2:sg.tp2, ms:sg.createdMs});
@@ -4223,6 +4329,7 @@ async function shareAutoSignal(){
   if(!i.locked && i.score < AUTO_MIN_CONF){ toast('Only ' + i.score + ' of ' + i.conf.length + ' confirmations. A signal needs at least ' + AUTO_MIN_CONF + ', so none was generated.', 7000); return; }
   try{
     if(i.locked) return;
+    if(!isVipActive()){ toast('Only VIP members can publish a shared signal.', 7000); return; }
     const out = await publishSignal(i, pid, PAIR[1], prefs.frame);
     if(pid !== PID || !out.sg) return;
     sharedSig = out.sg;
@@ -4235,7 +4342,7 @@ async function shareAutoSignal(){
 /* Once the chart trade of a shared signal has finished (TP / SL / BE / entry missed), tell everyone: this unlocks the next signal */
 async function pushAutoStatus(){
   try{
-    if(!fb || !user || !trade || !isAutoSig() || !isFinal(trade)) return;
+    if(!fb || !user || !isVipActive() || !trade || !isAutoSig() || !isFinal(trade)) return;
     const parts = loadedSigId.split(':'), pid = parts[1], ms = +parts[2], key = loadedSigId + ':' + trade.status;
     if(trade.placed !== ms || autoPushed === key) return;
     autoPushed = key;
@@ -4560,8 +4667,8 @@ function renderChk(){
 }
 $('chkReset').onclick = () => { chkS = []; store.set('chk', chkS); renderChk(); };
 function placeTrade(){
-  const [e,s,t1,t2,t3] = LEVELS.map(level), side = tradeSide(e,s,t1,t2,t3);
-  const same = trade && trade.entry === e && trade.stop === s && trade.tp1 === t1 && (trade.tp2 || 0) === t2 && (trade.tp3 || 0) === t3;
+  const [e,s,t1,t2,t3,t4] = LEVELS.map(level), side = tradeSide(e,s,t1,t2,t3,t4);
+  const same = trade && trade.entry === e && trade.stop === s && trade.tp1 === t1 && (trade.tp2 || 0) === t2 && (trade.tp3 || 0) === t3 && (trade.tp4 || 0) === t4;
   if(!prefs.guard || side.error || same || !candles.length) return placeTradeNow();
   const k = killzone(), c = chkState();
   $('guardBody').replaceChildren(
@@ -4591,10 +4698,10 @@ function exportPng(){
     x.fillText(now.toLocaleString('en-GB',{dateStyle:'medium', timeStyle:'medium'})+'  ·  '+now.toISOString().slice(11,16)+' UTC', w-12, 35);
     x.save(); x.globalAlpha = .07; x.translate(w/2, 46+ch/2); x.rotate(-.3); x.textAlign = 'center'; x.fillStyle = '#1d4ed8'; x.font = '700 44px sans-serif';
     x.fillText('MD AUTO ANALYZER', 0, 0); x.restore();
-    const fy = 46 + ch + 15, i = trade ? {dir:trade.dir, entry:trade.entry, stop:trade.stop, tp1:trade.tp1, tp2:trade.tp2, tp3:trade.tp3, live:true} : (result && prefs.auto && result.idea);
+    const fy = 46 + ch + 15, i = trade ? {dir:trade.dir, entry:trade.entry, stop:trade.stop, tp1:trade.tp1, tp2:trade.tp2, tp3:trade.tp3, tp4:trade.tp4, live:true} : (result && prefs.auto && result.idea);
     x.textAlign = 'left'; x.fillStyle = '#64748b'; x.font = '11px sans-serif'; x.fillText(activeSource ? srcLabel(activeSource) : '', 12, fy);
     x.textAlign = 'right'; x.fillStyle = i ? (i.dir > 0 ? '#2563eb' : '#111827') : '#64748b';
-    x.fillText(i ? `${i.dir>0?'BUY':'SELL'}${i.live?'':' idea'}  E ${i.entry.toFixed(DP)}  SL ${i.stop.toFixed(DP)}  TP1 ${i.tp1.toFixed(DP)}${i.tp2?'  TP2 '+i.tp2.toFixed(DP):''}${i.tp3?'  TP3 '+i.tp3.toFixed(DP):''}` : prefs.auto ? 'No setup' : 'Auto Analyze off', w-12, fy);
+    x.fillText(i ? `${i.dir>0?'BUY':'SELL'}${i.live?'':' idea'}  E ${i.entry.toFixed(DP)}  SL ${i.stop.toFixed(DP)}  TP1 ${i.tp1.toFixed(DP)}${i.tp2?'  TP2 '+i.tp2.toFixed(DP):''}${i.tp3?'  TP3 '+i.tp3.toFixed(DP):''}${i.tp4?'  TP4 '+i.tp4.toFixed(DP):''}` : prefs.auto ? 'No setup' : 'Auto Analyze off', w-12, fy);
     o.toBlob(b => {
       if(!b) return toast('Could not create the image.');
       const a = el('a'); a.href = URL.createObjectURL(b);
