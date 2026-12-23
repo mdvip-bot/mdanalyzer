@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mdvip-bot.github.io/mdanalyzer/sitemap.xml
