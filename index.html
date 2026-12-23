@@ -619,6 +619,7 @@
     header .hbtn.login{min-height:34px;padding:5px 13px}
   }
   @media (max-width:420px){ header .brand .bt{display:none} }
+.vtools [hidden], #showSec[hidden]{display:none !important}
 </style>
 </head>
 <body class="panel-closed">
@@ -654,8 +655,8 @@
     </div>
     <div class="cbody">
       <div class="vtools" role="group" aria-label="Drawing tools">
-        <button id="layersBtn" type="button" title="Chart tools: show / hide analysis layers" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Tools</span></button>
-        <hr>
+        <button id="layersBtn" hidden type="button" title="Chart tools: show / hide analysis layers" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Tools</span></button>
+        <hr id="layersSep" hidden>
         <button data-tool="hline" aria-pressed="false" title="Horizontal level"><i>─</i><span>Level</span></button>
         <button data-tool="trend" aria-pressed="false" title="Trend line"><i>╱</i><span>Trend</span></button>
         <button data-tool="rect" aria-pressed="false" title="Zone"><i>▭</i><span>Zone</span></button>
@@ -697,12 +698,17 @@
     </div>
 
     <div class="pane" id="pane-analysis">
+      <div id="showSec" hidden>
       <h2>Show on chart</h2>
       <div class="btns" style="margin:0 0 6px"><button class="btn blue" id="openLayers2" type="button">Open Chart tools</button></div>
       <p class="muted small" style="margin-bottom:8px">Turn order blocks, FVG, liquidity, support / resistance, CHoCH / BOS and consolidation on or off, and edit their settings.</p>
+      </div>
       <div class="grid">
         <label class="wide">Swing sensitivity<select id="swing"><option value="2">High (more signals)</option><option value="3">Normal</option><option value="5">Low (major swings)</option></select></label>
       </div>
+      <h2>Auto Analyze confirmations</h2>
+      <p class="muted small">A trade idea appears only when every ticked confirmation passes.</p>
+      <div class="checks" style="grid-template-columns:1fr"><label><input type="checkbox" data-conf="qm"> QM zone</label><label><input type="checkbox" data-conf="ob"> Order block zone</label><label><input type="checkbox" data-conf="fvg"> FVG zone</label><label><input type="checkbox" data-conf="body"> Candle body confirmation</label><label><input type="checkbox" data-conf="brk"> Body break (micro CHoCH)</label><label><input type="checkbox" data-conf="sweep"> Liquidity sweep</label><label><input type="checkbox" data-conf="ema"> EMA 20 / 50 trend</label><label><input type="checkbox" data-conf="sr"> S/R or liquidity near entry</label><label><input type="checkbox" data-conf="pd"> Premium / discount</label><label><input type="checkbox" data-conf="fresh"> Fresh zone only</label></div>
       <h2>Reading</h2>
       <div id="analysisOut"></div>
       <div class="btns" style="margin:0 0 8px"><button class="btn primary" id="pngBtn2">📷 Download Photo (PNG)</button></div>
@@ -961,6 +967,11 @@
 <div class="modal" id="m-guard" hidden><div class="mbox" role="dialog" aria-label="Pre-trade check">
   <div class="mhead"><b>Pre-trade check</b><button class="btn" data-close aria-label="Close">✕</button></div>
   <div class="card" id="guardBody"></div><div class="btns"><button class="btn primary" id="guardGo">Place on chart</button><button class="btn" data-close>Cancel</button></div></div></div>
+<div class="modal" id="m-risk" hidden><div class="mbox" role="dialog" aria-label="Risk warning">
+  <div class="mhead"><b>⚠ Risk warning</b><button class="btn" data-close aria-label="Close">✕</button></div>
+  <div class="card"><p><b>MD AUTO ANALYZER is not responsible for this entry or for any loss from it.</b></p>
+    <p class="muted small">This is not financial advice. Trading is risky and you take this trade at your own risk.</p></div>
+  <div class="btns"><button class="btn primary" type="button" id="riskGo">I understand, put on chart</button><button class="btn" type="button" data-close>Cancel</button></div></div></div>
 <div id="toast" role="status" hidden></div>
 <div class="modal" id="m-levels" hidden><div class="mbox" role="dialog" aria-label="Daily key levels">
   <div class="mhead"><b>Daily Key Levels</b><button class="btn" type="button" id="klClose">Close</button></div>
@@ -1011,8 +1022,26 @@ function atrOf(c, n=14){
   }
   return k ? sum/k : 1;
 }
+/* Auto Analyze confirmation tools (each can be switched on / off) */
+const CONF_DEF = {qm:true, ob:true, fvg:true, body:true, brk:false, sweep:false, ema:false, sr:false, pd:false, fresh:false};
+function confTools(){ return {...CONF_DEF, ...(prefs.conf || {})}; }
+/* Latest closed candle (of the last 3) whose BODY rejected the zone in direction d; -1 if none */
+function bodyConfirm(c, z, d, atr){
+  const n = c.length, edge = d > 0 ? z.top : z.bottom, far = d > 0 ? z.bottom : z.top;
+  for(let j=n-1;j>=Math.max(1,n-3,z.born != null ? z.born+1 : z.i+3);j--){
+    const k = c[j], p = c[j-1], body = (k.c-k.o)*d, range = k.h-k.l;
+    const touched = d > 0 ? k.l <= edge + atr*0.1 : k.h >= edge - atr*0.1;
+    if(!touched || body <= 0 || (k.c-edge)*d <= 0) continue;
+    const wick = d > 0 ? Math.min(k.o,k.c)-k.l : k.h-Math.max(k.o,k.c);
+    const engulf = (p.c-p.o)*d < 0 && (k.c-p.o)*d >= 0 && (k.o-p.c)*d <= 0;
+    if(!engulf && wick < body && body < range*0.6) continue;
+    if(c.slice(j).some(x => (x.c-far)*d < 0)) continue;
+    return j;
+  }
+  return -1;
+}
 function analyze(c, L, price, opt){
-  const out = {trend:0, breaks:[], obs:[], fvgs:[], liq:[], sr:[], cons:[], atr:atrOf(c), idea:null, why:''};
+  const out = {trend:0, breaks:[], obs:[], fvgs:[], qm:[], liq:[], sr:[], cons:[], atr:atrOf(c), idea:null, why:''};
   const n = c.length;
   const cfg = Object.assign({obMax:3, fvgMin:.25, fvgMax:3, liqMax:3, liqTol:.15, srTouch:2, srMax:3, consMin:10, consRange:3, consMax:3, kz:false, open:true, pip:1, tpPips:null}, opt || {});
   if(n < 50){ out.why = 'Not enough candles.'; return out; }
@@ -1026,12 +1055,23 @@ function analyze(c, L, price, opt){
     if(h) highs.push({i, p:c[i].h});
     if(l) lows.push({i, p:c[i].l});
   }
+  // Swings by candle BODY (open / close), used for structure, order blocks and QM
+  const hiB = [], loB = [], top = k => Math.max(k.o,k.c), bot = k => Math.min(k.o,k.c);
+  for(let i=L; i<n-L; i++){
+    let h = true, l = true;
+    for(let k=1;k<=L;k++){
+      if(top(c[i]) <= top(c[i-k]) || top(c[i]) < top(c[i+k])) h = false;
+      if(bot(c[i]) >= bot(c[i-k]) || bot(c[i]) > bot(c[i+k])) l = false;
+    }
+    if(h) hiB.push({i, p:top(c[i])});
+    if(l) loB.push({i, p:bot(c[i])});
+  }
   // Structure: a close beyond the latest confirmed swing. Against the trend = CHoCH, with it = BOS.
   let hi = null, lo = null, a = 0, b = 0;
   const obs = [];
   for(let j=0;j<n;j++){
-    while(a < highs.length && highs[a].i + L < j) hi = highs[a++];
-    while(b < lows.length && lows[b].i + L < j) lo = lows[b++];
+    while(a < hiB.length && hiB[a].i + L < j) hi = hiB[a++];
+    while(b < loB.length && loB[b].i + L < j) lo = loB[b++];
     for(const dir of [1,-1]){
       const s = dir > 0 ? hi : lo;
       if(!s || !(dir > 0 ? c[j].c > s.p : c[j].c < s.p)) continue;
@@ -1043,7 +1083,7 @@ function analyze(c, L, price, opt){
       for(let k=s.i;k<=j;k++) if(dir > 0 ? c[k].l < c[m].l : c[k].h > c[m].h) m = k;
       for(let k=m;k>=Math.max(0,m-6);k--){
         if(dir > 0 ? c[k].c < c[k].o : c[k].c > c[k].o){
-          obs.push({dir, i:k, born:j, top:c[k].h, bottom:c[k].l});
+          obs.push({dir, i:k, born:j, top:top(c[k]), bottom:bot(c[k]), wick:dir > 0 ? c[k].l : c[k].h});
           break;
         }
       }
@@ -1060,6 +1100,21 @@ function analyze(c, L, price, opt){
     }
     return true;
   });
+  // QM (Quasimodo): left shoulder, head beyond it, then a body close through the swing between them
+  const sw = [...hiB.map(x => ({...x, h:1})), ...loB.map(x => ({...x, h:-1}))].sort((x,y) => x.i-y.i), qm = [];
+  for(let q=0;q+2<sw.length;q++){
+    const [ls, mid, head] = sw.slice(q,q+3), dir = ls.h > 0 ? -1 : 1;
+    if(mid.h === ls.h || head.h !== ls.h || (head.p-ls.p)*ls.h <= 0) continue;
+    let born = -1;
+    for(let k=head.i+1;k<n;k++){
+      if((c[k].c-head.p)*ls.h > 0) break;
+      if((c[k].c-mid.p)*dir > 0){ born = k; break; }
+    }
+    if(born < 0 || c.slice(born+1).some(k => (k.c-head.p)*ls.h > 0)) continue;
+    const z = {dir, i:ls.i, born, wick:head.p, top:dir > 0 ? ls.p : ls.p+atr*0.3, bottom:dir > 0 ? ls.p-atr*0.3 : ls.p};
+    z.tested = c.slice(born+1).some(k => dir > 0 ? k.l <= z.top : k.h >= z.bottom);
+    qm.push(z);
+  }
   // Fair value gaps: three-candle imbalance, shrinking as it fills.
   for(let i=1;i<n-1;i++){
     for(const dir of [1,-1]){
@@ -1076,6 +1131,7 @@ function analyze(c, L, price, opt){
     .sort((x,y) => Math.abs((x.top+x.bottom)/2-price) - Math.abs((y.top+y.bottom)/2-price)).slice(0,count));
   out.obs = nearest(out.obs, cfg.obMax);
   out.fvgs = nearest(out.fvgs, cfg.fvgMax);
+  out.qm = nearest(qm, cfg.qmMax || 2);
   // Liquidity: untouched swing highs/lows; equal levels are flagged.
   for(const [list, dir, name] of [[highs,1,'BSL'],[lows,-1,'SSL']]){
     const open = list.filter(s => {
@@ -1131,14 +1187,22 @@ function analyze(c, L, price, opt){
   // Rule-based idea: retrace into the nearest zone in the direction of structure.
   const d = out.trend;
   if(!d){ out.why = 'No structure break yet.'; return out; }
-  const zones = [...out.obs.map(z => ({...z, kind:'order block'})), ...out.fvgs.map(z => ({...z, kind:'FVG'}))]
+  const use = confTools();
+  if(!use.qm && !use.ob && !use.fvg){ out.why = 'Turn on QM, Order block or FVG zone.'; return out; }
+  const zones = [...(use.qm ? out.qm : []).map(z => ({...z, kind:'QM'})), ...(use.ob ? out.obs : []).map(z => ({...z, kind:'order block'})), ...(use.fvg ? out.fvgs : []).map(z => ({...z, kind:'FVG'}))]
     .filter(z => z.dir === d && (d > 0 ? z.top < price : z.bottom > price))
     .sort((x,y) => d > 0 ? y.top-x.top : x.bottom-y.bottom);
-  const z = zones[0];
+  let z = zones[0], cj = -1;
+  if(use.body){
+    for(const x of zones){ const j = bodyConfirm(c, x, d, atr); if(j >= 0){ z = x; cj = j; break; } }
+    if(z && cj < 0){ out.why = `Waiting for a ${d>0?'bullish':'bearish'} candle body confirmation at a zone.`; return out; }
+  }
   if(!z || Math.abs((d > 0 ? z.top : z.bottom) - price) > atr*8){
     out.why = `No ${d>0?'bullish':'bearish'} zone close enough for a pullback entry. Wait.`; return out;
   }
-  const entry = d > 0 ? z.top : z.bottom;
+  const edgeP = d > 0 ? z.top : z.bottom;
+  if(Math.abs(c[n-1].c - edgeP) > atr*1.5){ out.why = 'Price is not at the zone yet. Wait for it to come.'; return out; }
+  const entry = c[n-1].c;   // entry is always the body close of the last closed candle
   // Stop loss: stops cluster just past untouched swing highs / lows, and price often runs them before it turns.
   // So the stop goes beyond the zone AND beyond any such pool within 1 ATR of it, plus a buffer for the sweep and spread.
   const pools = (d > 0 ? lows : highs).filter(s => {
@@ -1146,7 +1210,7 @@ function analyze(c, L, price, opt){
     for(let k=s.i+1;k<n;k++) if(d > 0 ? c[k].l < s.p : c[k].h > s.p) return false;
     return true;
   }).map(s => s.p).sort((x,y) => d*(y-x));      // nearest to the zone first
-  const zoneEdge = d > 0 ? z.bottom : z.top;
+  const zoneEdge = z.wick != null ? z.wick : d > 0 ? z.bottom : z.top;
   let edge = zoneEdge;
   for(const p of pools){ const gap = (edge - p)*d; if(gap > 0 && gap <= atr) edge = p; }
   const stop = edge - d*atr*0.35;
@@ -1156,10 +1220,29 @@ function analyze(c, L, price, opt){
   // Confirmations: the more of them agree, the further the targets may go (never beyond 1:4)
   const rc = c.slice(-100), mid = (Math.max(...rc.map(k => k.h)) + Math.min(...rc.map(k => k.l)))/2;
   const other = z.kind === 'order block' ? out.fvgs : out.obs;
+  const ema = len => c.reduce((e,k) => e + (k.c-e)*2/(len+1), c[0].c);
+  const last3 = c.slice(-4,-1), end = c[n-1];
+  const swept = c.slice(-10).some((k,x) => {
+    const at = n - Math.min(10,n) + x, prev = c.slice(Math.max(0,at-20), at);
+    if(!prev.length) return false;
+    const lvl = d > 0 ? Math.min(...prev.map(p => p.l)) : Math.max(...prev.map(p => p.h));
+    return d > 0 ? k.l < lvl && Math.min(k.o,k.c) > lvl : k.h > lvl && Math.max(k.o,k.c) < lvl;
+  });
+  const fresh = cj < 0 ? !z.tested : !c.slice(z.born != null ? z.born+1 : z.i+3, Math.max(0,cj-1)).some(k => d > 0 ? k.l <= z.top : k.h >= z.bottom);
+  const checks = [
+    ['body', 'Candle body confirmation', cj >= 0],
+    ['brk', 'Body closed past the last 3 bodies', last3.every(k => (end.c - (d > 0 ? Math.max(k.o,k.c) : Math.min(k.o,k.c)))*d > 0)],
+    ['sweep', 'Liquidity swept, body closed back', swept],
+    ['ema', 'EMA 20 / 50 agrees', (ema(20)-ema(50))*d > 0],
+    ['sr', 'S/R or liquidity near entry', out.sr.some(l => l.dir === d && Math.abs(l.p-edgeP) <= atr) || out.liq.some(l => l.dir === -d && Math.abs(l.p-edgeP) <= atr)],
+    ['pd', d > 0 ? 'Entry in discount' : 'Entry in premium', d > 0 ? entry < mid : entry > mid],
+    ['fresh', 'Fresh zone', fresh]
+  ].filter(x => use[x[0]]);
+  const failed = checks.filter(x => !x[2]);
+  if(failed.length){ out.why = 'Waiting for: ' + failed.map(x => '✗ ' + x[1]).join(', '); return out; }
   const conf = [
-    {label:'Fresh zone (not tested yet)', ok:!z.tested},
+    ...checks.map(x => ({label:x[1], ok:x[2]})),
     {label:'Order block + FVG overlap at entry', ok:other.some(o => o.dir === d && o.bottom <= z.top && o.top >= z.bottom)},
-    {label:d > 0 ? 'Entry in discount (lower half of range)' : 'Entry in premium (upper half of range)', ok:d > 0 ? entry < mid : entry > mid},
     {label:'Killzone live', ok:!!cfg.kz},
     {label:'Market open', ok:cfg.open !== false}
   ];
@@ -1185,10 +1268,42 @@ function analyze(c, L, price, opt){
     t2 = pick(R(p1)+.75, cap); p2 = t2 ? t2.p : entry + d*risk*cap; s2 = t2 ? t2.src : '1:' + cap + ' max';
   }
   const r2 = v => Math.round(v*10**DP)/10**DP;
-  out.idea = {dir:d, entry:r2(entry), stop:r2(stop), tp1:r2(p1), tp2:r2(p2), rr:R(p1), kind:z.kind,
+  out.idea = {confirmed:cj >= 0, dir:d, entry:r2(entry), stop:r2(stop), tp1:r2(p1), tp2:r2(p2), rr:R(p1), kind:z.kind,
     conf, score, cap, stopSrc, mode:cfg.tpPips ? 'pips' : 'rr', src1:s1, src2:s2,
     pips1:Math.round(Math.abs(p1-entry)/cfg.pip*10)/10, pips2:Math.round(Math.abs(p2-entry)/cfg.pip*10)/10};
   return out;
+}
+/* No confirmed setup: still give one, at the nearest LEVEL (zone edge, S/R, liquidity, range edge).
+   The entry is a price level, not a candle body. Drafts are shown on this chart only, never shared as signals. */
+function levelIdea(r, c, cur){
+  const atr = r.atr;
+  if(!atr || c.length < 50) return null;
+  const ema = n => c.reduce((e,k) => e + (k.c-e)*2/(n+1), c[0].c);
+  const d = r.trend || (ema(20) >= ema(50) ? 1 : -1), use = confTools(), list = [];
+  const zone = (z, kind) => { if(z.dir === d) list.push({p:d > 0 ? z.top : z.bottom, far:z.wick != null ? z.wick : d > 0 ? z.bottom : z.top, kind}); };
+  if(use.qm) r.qm.forEach(z => zone(z, 'QM'));
+  if(use.ob) r.obs.forEach(z => zone(z, 'order block'));
+  if(use.fvg) r.fvgs.forEach(z => zone(z, 'FVG'));
+  r.sr.filter(l => l.dir === d).forEach(l => list.push({p:l.p, kind:d > 0 ? 'support' : 'resistance'}));
+  r.liq.filter(l => l.dir === -d).forEach(l => list.push({p:l.p, kind:'liquidity'}));
+  r.cons.forEach(z => list.push({p:d > 0 ? z.bottom : z.top, kind:'range edge'}));
+  const best = list.filter(x => (cur - x.p)*d >= 0 && Math.abs(cur - x.p) <= atr*8).sort((a,b) => Math.abs(cur-a.p) - Math.abs(cur-b.p))[0];
+  const entry = best ? best.p : cur;
+  let stop = best && best.far != null ? best.far - d*atr*0.35 : entry - d*atr;
+  const risk = Math.min(Math.max((entry - stop)*d, atr*0.8), atr*4);
+  stop = entry - d*risk;
+  const rc = c.slice(-100), mid = (Math.max(...rc.map(k => k.h)) + Math.min(...rc.map(k => k.l)))/2;
+  const conf = [
+    ['', 'CHoCH / BOS agrees', r.trend === d],
+    ['ema', 'EMA 20 / 50 agrees', (ema(20)-ema(50))*d > 0],
+    ['pd', d > 0 ? 'Entry in discount' : 'Entry in premium', (mid - entry)*d > 0],
+    ['sr', 'S/R or liquidity near entry', [...r.sr.filter(l => l.dir === d), ...r.liq.filter(l => l.dir === -d)].some(l => Math.abs(l.p - entry) <= atr)]
+  ].filter(x => !x[0] || use[x[0]]).map(x => ({label:x[1], ok:x[2]}));
+  const score = conf.filter(x => x.ok).length;
+  const pips = n => Math.round(risk*n/(pipOf(PID) || 1)*10)/10;
+  const r2 = v => Math.round(v*10**DP)/10**DP;
+  return {conf, cap:3, src1:'1:2', src2:'1:3', pips1:pips(2), pips2:pips(3), draft:true, confirmed:false, pending:!!best, fromAbove:entry <= cur, dir:d, entry:r2(entry), stop:r2(stop), tp1:r2(entry + d*risk*2), tp2:r2(entry + d*risk*3), rr:2,
+    kind:best ? best.kind : 'market price', score, mode:'rr'};
 }
 /* Which side is this trade, and are the levels consistent? */
 function tradeSide(entry, stop, tp1, tp2, tp3){
@@ -1708,13 +1823,18 @@ const LDEF = {
     in:{fast:20, slow:50}, inF:[NUMF('fast','Fast EMA length',2,200,1), NUMF('slow','Slow EMA length',2,400,1)],
     st:{c1:'#475569', c2:'#2563eb', width:1.2}, stF:[COL('c1','Fast EMA color'), COL('c2','Slow EMA color'), NUMF('width','Line width',.5,4,.5)]}
 };
+LDEF.qm = {name:'QM (Quasimodo)', sw:s => [s.bull, s.bear],
+  in:{max:2}, inF:[NUMF('max','Zones per side',1,6,1)],
+  st:{bull:'#059669', bear:'#dc2626', fill:16, labels:true},
+  stF:[COL('bull','Bullish color'), COL('bear','Bearish color'), NUMF('fill','Fill opacity (%)',0,60,1), BOOL('labels','Show labels')]};
 const LKEYS = Object.keys(LDEF);
+if(!prefs.toolsOff){ LKEYS.filter(k => k !== 'ema').forEach(k => prefs.show[k] = false); prefs.toolsOff = 1; savePrefs(); }
 /* pip based targets per pair: [TP1 minimum, TP2 target]. XAUUSD: 1 pip = $0.10, so 40 pips = $4 and 100 pips = $10 */
 const TP_PIPS = {XAUUSD:[40,100]};
 /* saved settings are merged over the defaults, so a missing key always falls back safely */
 const LV = k => { const d = LDEF[k], u = prefs.lay[k] || {};
   return {in:Object.assign({}, d.in, u.in), st:Object.assign({}, d.st, u.st), tf:Array.isArray(u.tf) ? u.tf : ALLTF}; };
-const layerOn = k => k === 'ema' ? !!prefs.ema : prefs.show[k] !== false;
+const layerOn = k => k === 'ema' ? !!prefs.ema : isVipActive() && prefs.show[k] === true;   // analysis layers: logged-in VIP only
 const layerVis = k => layerOn(k) && LV(k).tf.includes(prefs.frame);
 const hexA = (h, pct) => h + Math.round(Math.max(0, Math.min(100, +pct || 0))/100*255).toString(16).padStart(2,'0');
 /* market context at the analysed candle: is the market open, is a killzone live */
@@ -1726,9 +1846,9 @@ function marketCtx(t){
 }
 function analysisOpts(t){
   const ob = LV('ob').in, fv = LV('fvg').in, lq = LV('liq').in, sr = LV('sr').in, cs = LV('cons').in;
-  return {obMax:+ob.max, fvgMin:+fv.min, fvgMax:+fv.max, liqMax:+lq.max, liqTol:+lq.tol, srTouch:+sr.touch, srMax:+sr.max, consMin:+cs.min, consRange:+cs.range, consMax:+cs.max, ...marketCtx(t), pip:pipOf(PID), tpPips:TP_PIPS[PID] || null};
+  return {qmMax:+LV('qm').in.max, obMax:+ob.max, fvgMin:+fv.min, fvgMax:+fv.max, liqMax:+lq.max, liqTol:+lq.tol, srTouch:+sr.touch, srMax:+sr.max, consMin:+cs.min, consRange:+cs.range, consMax:+cs.max, ...marketCtx(t), pip:pipOf(PID), tpPips:TP_PIPS[PID] || null};
 }
-let candles = [], gen = 0, activeSource = null, lastOk = 0, result = null, failStreak = 0;
+let candles = [], gen = 0, activeSource = null, lastOk = 0, result = null, layerData = null, failStreak = 0;
 /* Signal time (ms): while a signal is loaded on the chart, Auto Analyze reads the market as it was when that signal was published */
 var anaAnchor = 0, anaMiss = false;
 try{ if(store.get('trade', null) && store.get('sigLink', '')) anaAnchor = +store.get('sigAnchor', 0) || 0; }catch(e){}   // survives a refresh while the signal is on the chart
@@ -1838,7 +1958,7 @@ async function loadChart(){
     candles = win.rows; activeSource = win.src; lastOk = Date.now(); loadRetry = 0;
     await backfillSignal(mine); if(mine !== gen) return;
     resetView(); message(''); replayTrade(); applySigPending(); runAnalysis(); focusSignal(); paintFeed(); draw();
-    calibrate(true); resolveShared(true);
+    calibrate(true); resolveShared(true).then(showShared);
     return;
   }
   const fails = results.filter(r => r && r.error).map(r => SOURCES[r.src].name+': '+r.error.message);
@@ -2038,10 +2158,10 @@ function render(){
 
   g.save(); g.beginPath(); g.rect(0,0,pw,ph); g.clip();
   used = [];
-  const an = prefs.auto && result, S = {}, show = {};
+  const an = layerData, S = {}, show = {};
   for(const k of LKEYS){ S[k] = LV(k); show[k] = layerVis(k); }
   // zones go under the candles; they stop a few bars after the newest candle and grow as new candles form
-  const cutX = an && result.cut != null ? Math.min(pw, X(result.cut + EXT)) : pw;   // analysis taken at signal time stops at that candle
+  const cutX = pw;
   const rEdge = Math.min(cutX, X(n-1+EXT));
   const box = (z, fill, stroke, label, lab) => {
     const x = Math.max(0, X(z.i)), y = Y(z.top), h = Math.max(1, Y(z.bottom)-y);
@@ -2050,7 +2170,7 @@ function render(){
     if(stroke){ g.strokeStyle = stroke; g.lineWidth = 1; g.strokeRect(x+.5,y+.5,rEdge-x,h); }
     if(lab !== false) tag(label, rEdge-4, y+Math.min(h/2,8), stroke || '#64748b', 'right');
   };
-  if(an && show.cons) (result.cons || []).forEach(z => {
+  if(an && show.cons) (an.cons || []).forEach(z => {
     const x = Math.max(0, X(z.i) - view.bar/2), xr = Math.min(cutX, z.live ? X(n-1+EXT) : X(z.j) + view.bar/2);
     if(xr <= x) return;
     const y = Y(z.top), h = Math.max(2, Y(z.bottom)-y);
@@ -2058,8 +2178,10 @@ function render(){
     g.strokeStyle = S.cons.st.color; g.lineWidth = 1; g.setLineDash([5,3]); g.strokeRect(x+.5,y+.5,xr-x,h); g.setLineDash([]);
     if(S.cons.st.labels) tag('Consolidation · '+z.bars+' bars'+(z.live ? ' (now)' : ''), (x+xr)/2, y+Math.min(h/2,9), S.cons.st.color, 'center');
   });
-  if(an && show.fvg) result.fvgs.forEach(z => box(z, hexA(z.dir>0 ? S.fvg.st.bull : S.fvg.st.bear, S.fvg.st.fill), null, (z.dir>0?'Bull':'Bear')+' FVG', S.fvg.st.labels));
-  if(an && show.ob) result.obs.forEach(z => { const c = z.dir>0 ? S.ob.st.bull : S.ob.st.bear; box(z, hexA(c, S.ob.st.fill), c, (z.dir>0?'Bull':'Bear')+' OB'+(z.tested && S.ob.in.tested ? ' (tested)' : ''), S.ob.st.labels); });
+  if(an && show.fvg) an.fvgs.forEach(z => box(z, hexA(z.dir>0 ? S.fvg.st.bull : S.fvg.st.bear, S.fvg.st.fill), null, (z.dir>0?'Bull':'Bear')+' FVG', S.fvg.st.labels));
+  if(an && show.ob) an.obs.forEach(z => { const c = z.dir>0 ? S.ob.st.bull : S.ob.st.bear; box(z, hexA(c, S.ob.st.fill), c, (z.dir>0?'Bull':'Bear')+' OB'+(z.tested && S.ob.in.tested ? ' (tested)' : ''), S.ob.st.labels); });
+
+  if(an && show.qm) (an.qm || []).forEach(z => { const c = z.dir>0 ? S.qm.st.bull : S.qm.st.bear; box(z, hexA(c, S.qm.st.fill), c, (z.dir>0?'Bull':'Bear')+' QM', S.qm.st.labels); });
 
   // candles
   const bw = Math.max(1, Math.floor(view.bar*0.68));
@@ -2081,16 +2203,16 @@ function render(){
       g.stroke();
     }
   }
-  if(an && show.sr) result.sr.forEach(l => {
+  if(an && show.sr) an.sr.forEach(l => {
     const color = l.dir>0 ? S.sr.st.support : S.sr.st.resist;
     line(Math.max(0,X(l.i)),Y(l.p),cutX,Y(l.p),hexA(color,60),[],S.sr.st.width);
     if(S.sr.st.labels) tag(l.label, cutX-4, Y(l.p), color, 'right');
   });
-  if(an && show.liq) result.liq.forEach(l => {
+  if(an && show.liq) an.liq.forEach(l => {
     line(Math.max(0,X(l.i)),Y(l.p),cutX,Y(l.p),S.liq.st.color,[3,4]);
     if(S.liq.st.labels) tag('$ '+l.label, cutX-60, Y(l.p), S.liq.st.color, 'right');
   });
-  if(an && show.structure) result.breaks.slice(-S.structure.in.max).forEach(b => {
+  if(an && show.structure) an.breaks.slice(-S.structure.in.max).forEach(b => {
     const st = S.structure.st, color = b.type === 'CHoCH' ? st.choch : b.dir>0 ? st.bull : st.bear;
     line(X(b.from),Y(b.p),X(b.to),Y(b.p),color,b.type==='CHoCH'?[]:[5,3],b.type==='CHoCH'?st.width+.8:st.width);
     if(st.labels) tag(b.type, (X(b.from)+X(b.to))/2, Y(b.p) + (b.dir>0?-7:7), color, 'center');
@@ -2098,12 +2220,17 @@ function render(){
 
   // hand drawings, anchored to time and price so they survive timeframe changes
   for(const d of pending ? [...drawings, pending] : drawings) paintDrawing(d, pw);
-  if(trade) paintTrade(pw);
+  {
+    const hide = staleTrade(), i = prefs.auto && result && result.idea;
+    if(trade && !hide) paintTrade(pw);
+    else if(autoSetup) paintTrade(pw, autoSetup);
+    else if(isConfirmed(i)) paintTrade(pw, {...i, tp3:0, status:'pending', placed:candles[candles.length-1].t, pip:pipOf(PID)});
+  }
   g.restore();
 
   const c = candles[n-1];
   line(0,Y(c.c),pw,Y(c.c),c.c>=c.o?'#2563eb':'#111827',[1,3]);
-  if(trade){
+  if(trade && !staleTrade()){
     axisTag(trade.entry,'#2563eb'); axisTag(trade.stop,'#111827'); axisTag(trade.tp1,'#1d4ed8');
     if(trade.tp2) axisTag(trade.tp2,'#1d4ed8');
     if(trade.tp3) axisTag(trade.tp3,'#1d4ed8');
@@ -2157,8 +2284,8 @@ function paintDrawing(d, pw){
     line(x1,y1,x2,y2,'#2563eb55',[3,3]);
   }
 }
-function paintTrade(pw){
-  const t = trade, n = candles.length;
+function paintTrade(pw, t = trade){
+  const n = candles.length;
   // box starts at the candle where the trade was placed and stops a few bars after the newest candle
   // (or just after the candle that closed the trade), so it grows as the market moves on
   const i0 = Math.max(0, Math.floor(iOf(t.placed)));
@@ -2174,8 +2301,9 @@ function paintTrade(pw){
   zone(t.entry, t.stop, '#11182726');
   zone(t.entry, last, '#2563eb22');
   const rr = p => (Math.abs(p-t.entry)/Math.abs(t.entry-t.stop)).toFixed(1)+'R';
+  const slHit = ['sl','tp1sl','tp2sl'].includes(t.status);
   const rows = [
-    {p:t.stop,  c:'#111827', txt:`SL ${t.stop.toFixed(DP)}`},
+    {p:t.stop,  c:slHit ? '#dc2626' : '#111827', txt:`${slHit ? 'SL HIT' : 'SL'} ${t.stop.toFixed(DP)}`},
     {p:t.entry, c:'#2563eb', txt:`${['be','tp1be','tp2be'].includes(t.status) ? 'BE HIT' : t.status === 'missed' ? 'ENTRY MISSED' : 'ENTRY'} ${t.entry.toFixed(DP)}${t.be && !isFinal(t) ? ' · BE' : ''}`},
     {p:t.tp1,   c:'#2563eb', txt:`TP1 ${rr(t.tp1)}`},
     t.tp2 && {p:t.tp2, c:'#2563eb', txt:`TP2 ${rr(t.tp2)}`},
@@ -2198,6 +2326,12 @@ function paintTrade(pw){
   g.fillRect(ax-19, d>0 ? y+15 : y-33, 38, 18);
   g.fillStyle = '#fff'; g.font = '700 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(d>0?'BUY':'SELL', ax, d>0 ? y+24.5 : y-23.5);
+  }
+  if(slHit){   // big red badge in the middle of the trade box
+    g.font = '800 14px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const bx = (Math.max(0,x) + right)/2, by = Math.min(ph-14, Math.max(14, (Y(t.entry) + Y(t.stop))/2)), bw = g.measureText('✖ SL HIT').width + 22;
+    g.fillStyle = '#dc2626'; g.fillRect(bx-bw/2, by-12, bw, 24);
+    g.fillStyle = '#fff'; g.fillText('✖ SL HIT', bx, by+0.5);
   }
   // live running pips: only after the entry price has been touched
   const lp = tradePips(t);
@@ -2319,15 +2453,30 @@ var anaPass = null;
 try{ anaPass = store.get('anaPass', null); }catch(e){}
 function savePass(p){ anaPass = p; store.set('anaPass', p); }
 const passOk = () => !!anaPass && anaPass.uid === user.uid && anaPass.pid === PID && anaPass.tf === prefs.frame;
+/* Confirmed = passed the ticked confirmations (or is the shared signal). Only these are added to the chart automatically. */
+function isConfirmed(i){ return !!i && !i.draft && (!!i.locked || i.score >= AUTO_MIN_CONF); }
+var sigSoundAt = 0;
+function newSignalSound(){ if(Date.now() - sigSoundAt < 8000) return; sigSoundAt = Date.now(); alertSound('sig'); }
+/* The automatic setup stays where it was given until it hits SL / TP, instead of moving with every candle */
+var autoSetup = null;
+function syncSetup(){ autoSetup = null; }   // signals come only from the shared autoSignals record, so every member sees the same one
+/* A waiting or finished trade far from the market is hidden while Auto Analyze is on */
+function staleTrade(){
+  if(!trade || trade.manual || isAutoSig() || !prefs.auto || anaAnchor || !result || !candles.length) return false;
+  return (trade.status === 'pending' && Math.abs(trade.entry - candles[candles.length-1].c) > result.atr*1.5);
+}
 function runAnalysis(){
   result = null; anaMiss = false;
+  // Chart tools layers: always the live market, whether Auto Analyze is ON or OFF
+  const n = candles.length;
+  layerData = n > 1 ? analyze(candles.slice(0,-1), +prefs.swing, candles[n-1].o, analysisOpts(candles[n-1].t)) : null;
   const free = prefs.auto && !!user && !!acctData && !isVipActive();
   if(free && (!passOk() || (candles.length > 1 && anaPass.t < candles[0].t))){
     setAuto(false); toast('That analysis has ended. Run Auto Analyze again (1 credit).', 5000); return;
   }
-  if(prefs.auto && candles.length > 1){
+  if(candles.length > 1){
     let k = candles.length - 1;
-    const at = anaAnchor || (free ? anaPass.t : 0);           // standard members stay on the candle they paid for
+    const at = prefs.auto ? (anaAnchor || (free ? anaPass.t : 0)) : 0;           // standard members stay on the candle they paid for
     if(at){
       if(at < candles[0].t) anaMiss = true;                   // signal is older than the loaded candles: fall back to the latest analysis
       else{ k = 0; for(let i = candles.length-1; i >= 0; i--) if(candles[i].t <= at){ k = i; break; } }   // the candle that was forming at that time
@@ -2340,12 +2489,17 @@ function runAnalysis(){
     // closed candles only: everything before candle k, exactly what the analyzer could see at signal time
     result = analyze(candles.slice(0,k), +prefs.swing, candles[k].o, analysisOpts(candles[k].t));
     if(!anaMiss && k < candles.length - 1){ result.cut = k; result.cutT = candles[k].t; }
-    if(sharedSig && sharedSig.pid === PID && autoLive(sharedSig)) result.idea = {dir:sharedSig.dir, entry:sharedSig.entry, stop:sharedSig.stop, tp1:sharedSig.tp1, tp2:sharedSig.tp2, kind:sharedSig.kind || 'zone', locked:true, mode:'rr'};
+    if(!prefs.auto) result.idea = null;
+    else if(!result.idea) result.idea = levelIdea(result, candles.slice(0,k), candles[k].c);
+    if(prefs.auto && sharedSig && sharedSig.pid === PID && autoLive(sharedSig)) result.idea = {dir:sharedSig.dir, entry:sharedSig.entry, stop:sharedSig.stop, tp1:sharedSig.tp1, tp2:sharedSig.tp2, kind:sharedSig.kind || 'zone', locked:true, mode:'rr'};
   }
+  syncSetup();
   renderAnalysis(); draw();
+  maybeAutoShare();
 }
 function setAuto(on){
-  prefs.auto = on; savePrefs();
+  prefs.auto = on;
+  savePrefs();
   if(!on && typeof sigAutoOn !== 'undefined' && sigAutoOn){ sigAutoOn = false; store.set('sigAutoOn', null); }
   $('autoBtn').setAttribute('aria-pressed', on);
   $('navAuto').setAttribute('aria-pressed', on); setTimeout(paintTop, 0);
@@ -2368,6 +2522,15 @@ function paintChip(){
   chip.hidden = false;
 }
 $('anaChip').onclick = () => { showTab('analysis'); setPanel(true); };
+function askRisk(levels, idea){
+  $('riskGo').onclick = () => {
+    closeM('m-risk');
+    if(!idea.locked && isAutoSig()) setSigLink('');   // the member's own entry must not close the shared signal
+    fillTrade(levels); lvPlaced = true; placeTradeNow();
+    if(overlay.matches) setPanel(false);
+  };
+  openM('m-risk');
+}
 function ideaInfo(i){
   if(!i.conf) return [];
   const box = el('div','small');
@@ -2381,7 +2544,7 @@ function ideaInfo(i){
 function renderAnalysis(){
   paintChip();
   const box = $('analysisOut');
-  if(!prefs.auto){ box.replaceChildren(el('p','muted','Turn Auto Analyze on to mark structure, zones and levels.')); return; }
+  if(!prefs.auto){ box.replaceChildren(el('p','muted','Turn Auto Analyze on to get signals.')); return; }
   if(!result){ box.replaceChildren(el('p','muted','Waiting for price data…')); return; }
   const r = result, lastBreak = r.breaks[r.breaks.length-1];
   const card = el('div','card');
@@ -2400,8 +2563,9 @@ function renderAnalysis(){
   else{
     const i = r.idea;
     if(!lv || !lvEdited) lv = {entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, tp3:0};
-    idea.append(el('b', i.dir>0?'up':'down', (i.dir>0?'BUY':'SELL')+' idea · pullback to '+i.kind),
+    idea.append(el('b', i.dir>0?'up':'down', (i.dir>0?'BUY':'SELL')+(i.confirmed ? ' · body confirmed at ' : ' idea · at ')+i.kind),
       el('p','muted small', i.locked ? '🔒 Shared signal: every member sees these same levels. A new signal is generated only after this one hits TP, SL or BE, or its entry is missed.' : 'Edit any level. The chart and reward : risk update instantly.'), ...ideaInfo(i));
+    if(!isConfirmed(i) && !(trade && trade.entry === i.entry)) idea.append(el('p','down small','⚠ Not confirmed, so it is not on the chart. Tap "Put on chart" if you want this entry.'));
     const grid = el('div','grid'), rrBox = el('div','rrbox');
     const paintRR = () => {
       const q = lvRR(lv);
@@ -2416,7 +2580,7 @@ function renderAnalysis(){
     });
     paintRR();
     const use = el('button','btn blue','Put on chart');
-    use.onclick = () => { if(lvRR(lv).error) return paintRR(); fillTrade(lv); lvPlaced = true; placeTrade(); if(overlay.matches) setPanel(false); };
+    use.onclick = () => { if(lvRR(lv).error) return paintRR(); askRisk({...lv}, i); };
     const reset = el('button','btn','Reset to analyzed');
     reset.onclick = () => { lvEdited = false; lv = null; renderAnalysis(); if(lvPlaced && trade){ fillTrade(lv); placeTradeNow(); } };
     const wrap = el('div','btns'); wrap.append(use, reset);
@@ -2446,7 +2610,7 @@ function placeTradeNow(at){
     for(let i = n-1; i >= 0; i--) if(candles[i].t <= at){ k = i; break; }
   }
   const ref = candles[Math.max(0, k)];
-  trade = {entry, stop, tp1, tp2, tp3, dir:side.dir, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending', pip:pipOf(PID)};
+  trade = {entry, stop, tp1, tp2, tp3, dir:side.dir, manual:lvPlaced, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending', pip:pipOf(PID)};
   if(k >= 0){ stepTrade(trade, ref.c, ref.c, ref.t); markEnd(ref); }
   for(let i = k+1; i < n && !isFinal(trade); i++){ if(stepTrade(trade, candles[i].h, candles[i].l, candles[i].t)) markEnd(candles[i]); }
   if(at > 0 && k < 0) toast('This signal is older than the candles this feed can load. Replay starts from the oldest loaded candle.', 6000);
@@ -2461,7 +2625,9 @@ const pipOf = id => id === 'XAUUSD' ? 0.1 : id === 'XAGUSD' ? 0.01 : id === 'BTC
 function tradePips(t){
   if(!t || !candles.length || t.status === 'pending' || t.status === 'missed') return null;
   let price, live = false;
-  if(['be','tp1be','tp2be'].includes(t.status)) price = t.entry;
+  if(t.status === 'be') price = t.entry;            // +30 pips then back to entry, TP1 not reached
+  else if(t.status === 'tp1be') price = t.tp1;     // TP1 was hit: its profit is kept
+  else if(t.status === 'tp2be') price = t.tp2;
   else if(t.status === 'sl' || t.status === 'tp1sl' || t.status === 'tp2sl') price = t.stop;
   else if(isFinal(t)) price = t.tp3 || t.tp2 || t.tp1;
   else { price = candles[candles.length-1].c; live = true; }
@@ -2488,6 +2654,7 @@ function liveTrade(){
       tpSound(ownEv() ? 'chart'+trade.placed : loadedSigId, trade.status === 'tp' ? 'tp1' : trade.status);
       if(ownEv()) signalEvent(trade.status, chartSig(), 'chart'+trade.placed+':'+trade.status, true);
     }
+    if(trade.status !== prevSt && !ownEv() && ['sl','tp1sl','tp2sl'].includes(trade.status)) toast(statusText(trade), 6000);
     if(trade.status !== prevSt && ownEv() && ['sl','tp1sl','tp2sl'].includes(trade.status)) signalEvent('sl', chartSig(), 'chart'+trade.placed+':sl');
     if(trade.status !== prevSt && ownEv() && ['be','tp1be','tp2be'].includes(trade.status)) signalEvent('behit', chartSig(), 'chart'+trade.placed+':behit');
     if(trade.status !== prevSt && ownEv() && trade.status === 'missed') signalEvent('missed', chartSig(), 'chart'+trade.placed+':missed');
@@ -2577,19 +2744,11 @@ function lyView(){
 }
 function lyToggle(k){
   if(k === 'ema'){ prefs.ema = !prefs.ema; $('emaBtn').setAttribute('aria-pressed', prefs.ema); }
-  else prefs.show[k] = prefs.show[k] === false;
+  else prefs.show[k] = prefs.show[k] !== true;
   savePrefs(); lyList(); draw();
 }
 function lyList(){
   const rows = [];
-  if(!prefs.auto){
-    const gate = el('div','lockb'), lt = el('div','lt'), inner = el('div');
-    inner.append(el('b','','Auto Analyze is OFF'), el('span','','Zones and levels appear on the chart only while Auto Analyze is on.'));
-    lt.append(inner);
-    const go = el('button','btn primary','Turn on'); go.type = 'button';
-    go.onclick = () => { closeM('m-layers'); requestAuto(); };
-    gate.append(lt, go); rows.push(gate);
-  }
   const bulk = el('div','lbulk');
   [['Show all',true],['Hide all',false]].forEach(([t,on]) => {
     const b = el('button','btn',t); b.type = 'button';
@@ -2659,9 +2818,13 @@ $('lyCancel').onclick = () => {
   savePrefs(); lyCur = ''; lyView(); runAnalysis();
 };
 $('lyDef').onclick = () => { delete prefs.lay[lyCur]; savePrefs(); lyPane(); runAnalysis(); };
-function openLayers(){ closeMobilePanel(); lyCur = ''; lyView(); openM('m-layers'); }
+function openLayers(){ if(!isVipActive()) return; closeMobilePanel(); lyCur = ''; lyView(); openM('m-layers'); }
 $('layersBtn').onclick = openLayers;
 $('openLayers2').onclick = openLayers;
+document.querySelectorAll('[data-conf]').forEach(x => {
+  x.checked = confTools()[x.dataset.conf];
+  x.onchange = () => { prefs.conf = {...confTools(), [x.dataset.conf]:x.checked}; savePrefs(); lvEdited = false; runAnalysis(); };
+});
 $('swing').value = prefs.swing;
 $('swing').onchange = () => { prefs.swing = +$('swing').value; savePrefs(); runAnalysis(); };
 $('source').value = prefs.source;
@@ -3684,7 +3847,7 @@ function onSigEdits(snap, prev){
 const BE_PIPS = 30;   // profit in pips at which the alert to move the stop loss to break-even fires
 const EVT = {
   missed:['Entry missed','Price reached TP1 without touching the entry. This signal is closed.','MISSED'],
-  behit:['Break-even hit','Price came back to entry after +' + BE_PIPS + ' pips. Trade closed at break-even.','BE'],
+  behit:['Break-even hit','Price came back to entry. Trade closed at break-even.','BE'],
   tp:['Take profit hit','Your take profit was reached.','TP'],
   tp1:['TP1 hit','Take profit 1 reached. You can move your stop loss to break-even.','TP'],
   tp2:['TP2 hit','Take profit 2 reached. Target complete.','TP'],
@@ -3869,7 +4032,8 @@ function resCard(x){
   const lvl = (k, v, cls) => { const d = el('div', 'lvl ' + cls); d.append(el('span', '', k), el('b', '', fv(v, x.pid))); return d; };
   lv.append(lvl('Entry', x.entry, ''), lvl('Stop loss', x.stop, 'sl'), lvl('TP1', x.tp1, 'tp'));
   if(x.tp2) lv.append(lvl('TP2', x.tp2, 'tp'));
-  if(x.pips){ const d = el('div', 'lvl tp'); d.append(el('span', '', 'Profit'), el('b', '', '+' + x.pips + ' pips')); lv.append(d); }
+  const pips = x.pips || (cat === 'tp' ? tpPips(x, /^tp2/.test(x.status) ? 'tp2' : 'tp1') : 0);
+  if(pips){ const d = el('div', 'lvl tp'); d.append(el('span', '', 'Profit'), el('b', '', '+' + pips + ' pips')); lv.append(d); }
   const foot = el('div', 'sigfoot');
   foot.append(el('span', 'muted small', 'Generated ' + fmtTime(x.createdMs)));
   if(x.doneAt) foot.append(el('span', 'muted small', 'Closed ' + fmtTime(x.doneAt)));
@@ -3921,12 +4085,13 @@ function stopResults(){ if(unsubRes){ try{ unsubRes(); }catch(e){} unsubRes = nu
    confirmations creates it; every other member who analyses that pair gets the SAME levels. While it is running
    (no TP / SL / BE yet) nobody can generate a new one. A member's chart writes the final result once it is known. */
 const AUTO_MIN_CONF = 3;      // confirmations (of 5) needed before a signal is generated
-const AUTO_MAX_H = 48;        // safety: a signal that never finishes unlocks after this many hours
+const AUTO_MAX_H = 168;       // safety only: unlocks a signal whose result no chart could work out for 7 days
 var sharedSig = null, unsubAuto = null, autoPushed = '';
+var sharedKnown = '', autoShown = '', autoTried = '', autoBusy = false;
 function autoLive(d){ return !!d && !d.done && Date.now() - (d.createdMs || 0) < AUTO_MAX_H*36e5; }
 function isAutoSig(){ return String(loadedSigId || '').indexOf('auto:') === 0; }
 function ownEv(){ return !loadedSigId || isAutoSig(); }
-function stopAutoWatch(){ if(unsubAuto){ try{ unsubAuto(); }catch(e){} unsubAuto = null; } sharedSig = null; }
+function stopAutoWatch(){ if(unsubAuto){ try{ unsubAuto(); }catch(e){} unsubAuto = null; } sharedSig = null; sharedKnown = ''; autoShown = ''; }
 function startAutoWatch(){
   stopAutoWatch();
   if(!fb || !user) return;
@@ -3935,8 +4100,9 @@ function startAutoWatch(){
     unsubAuto = Fs.onSnapshot(Fs.doc(fbDb, 'autoSignals', pid), snap => {
       if(pid !== PID) return;
       sharedSig = snap.exists() ? snap.data() : null;
+      sharedKnown = pid;
       if(prefs.auto && candles.length) runAnalysis(); else renderAnalysis();
-      resolveShared(true);
+      resolveShared(true).then(showShared);
     }, e => { sharedSig = null; console.warn('autoSignals', e); });
   }catch(e){ console.warn(e); }
 }
@@ -3948,6 +4114,8 @@ function applyAutoSignal(sg){
   if(fr && anaPass && anaPass.pid === sg.pid) savePass(Object.assign({}, anaPass, {tf:fr}));   // the shared signal may use another timeframe
   if(fr){ prefs.frame = fr; savePrefs(); paintToolbar(); }
   lvPlaced = false; pickField = null; hint('');
+  autoShown = sg.pid + ':' + sg.createdMs;
+  trade = null; store.set('trade', null);
   sigPending = {pid:sg.pid, trade:lvls, at:sg.createdMs};
   fillTrade(lvls);
   setSigLink('auto:' + sg.pid + ':' + sg.createdMs, sg.createdMs);
@@ -3988,6 +4156,53 @@ async function resolveShared(force){
     return !!ok;
   }catch(e){ console.warn('autoSignal resolve', e); return false; }
 }
+/* Creates the signal only if none is running on this pair (transaction, so two members can never create two) */
+async function publishSignal(i, pid, pairName, tf){
+  const ref = fb.Fs.doc(fbDb, 'autoSignals', pid), now = Date.now();
+  return fb.Fs.runTransaction(fbDb, async tx => {
+    const d = (await tx.get(ref)).data();
+    if(d && autoLive(d)) return {sg:d, mine:false};
+    const hist = d && !d.done && d.createdMs ? histAdd(d, 'expired', now) : histOf(d);
+    const nd = {pid, pair:pairName, dir:i.dir, tf, entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, kind:i.kind, score:i.score, createdMs:now, by:user.uid, done:false, status:'active', history:hist};
+    tx.set(ref, nd);
+    return {sg:nd, mine:true};
+  });
+}
+/* Put the running signal on every logged-in member's chart without any button press */
+function showShared(){
+  const sg = sharedSig;
+  if(!fb || !user || !sg || sg.pid !== PID || !candles.length || !autoLive(sg)) return;
+  const key = sg.pid + ':' + sg.createdMs;
+  if(autoShown === key) return;                              // already shown (or removed by the member)
+  if(loadedSigId === 'auto:' + key && trade){ autoShown = key; return; }
+  if(loadedSigId && !isAutoSig()) return;                    // member is viewing an admin signal
+  if(trade && trade.manual && !isFinal(trade)) return;       // member's own trade is running
+  applyAutoSignal(sg);
+  if(Date.now() - sg.createdMs < 3e5) newSignalSound();
+  toast((sg.dir > 0 ? 'BUY' : 'SELL') + ' signal running on ' + sg.pair + ' @ ' + (+sg.entry).toFixed(DP), 6000);
+}
+/* When a closed candle brings a new confirmed setup and nothing is running, publish it for everyone.
+   Done by VIP members with Auto Analyze ON (their analysis is the live one). */
+async function maybeAutoShare(){
+  if(autoBusy || !fb || !user || !prefs.auto || !isVipActive() || sharedKnown !== PID || !layerData || candles.length < 50) return;
+  if(sharedSig && autoLive(sharedSig)) return;
+  const pid = PID, tf = prefs.frame, last = candles[candles.length-1];
+  if(Date.now() - last.t > STEP[tf]*2) return;               // market closed or feed stopped
+  const key = pid + tf + last.t;
+  if(autoTried === key) return;
+  autoTried = key;
+  const i = layerData.idea;
+  if(!i || i.draft || i.score < AUTO_MIN_CONF) return;
+  if(Math.abs(i.entry - last.c) > layerData.atr*1.5 || tradeSide(i.entry, i.stop, i.tp1, i.tp2).error) return;
+  // do not give the setup that just finished a second time
+  if(histOf(sharedSig).some(h => h.dir === i.dir && Math.abs(h.entry - i.entry) <= layerData.atr*0.5 && Date.now() - h.doneAt < 4*36e5)) return;
+  autoBusy = true;
+  try{
+    const out = await publishSignal(i, pid, PAIR[1], tf);
+    if(pid === PID){ sharedSig = out.sg; if(prefs.auto) runAnalysis(); showShared(); }
+  }catch(e){ console.warn('autoSignal publish', e); }
+  finally{ autoBusy = false; }
+}
 async function shareAutoSignal(){
   if(!fb || !user || !result) return;
   let prev = '';
@@ -3998,22 +4213,21 @@ async function shareAutoSignal(){
     if(!result) return;
   }
   const i = result.idea, pid = PID;
+  if(sharedSig && sharedSig.pid === pid && autoLive(sharedSig)){
+    applyAutoSignal(sharedSig);
+    toast('A signal is already running on ' + PAIR[1] + '. Showing the same signal every member sees.', 7000);
+    return;
+  }
+  if(i && i.draft){ toast('Entry found but not confirmed. See the Analyze tab and tap "Put on chart" if you want it.', 7000); return; }
   if(!i){ toast('No confirmed setup on ' + PAIR[1] + ' right now, so no signal was generated.', 6000); return; }
   if(!i.locked && i.score < AUTO_MIN_CONF){ toast('Only ' + i.score + ' of ' + i.conf.length + ' confirmations. A signal needs at least ' + AUTO_MIN_CONF + ', so none was generated.', 7000); return; }
-  const ref = fb.Fs.doc(fbDb, 'autoSignals', pid), now = Date.now();
   try{
-    const out = await fb.Fs.runTransaction(fbDb, async tx => {
-      const d = (await tx.get(ref)).data();
-      if(d && autoLive(d)) return {sg:d, mine:false};
-      if(i.locked) return {sg:null};
-      const hist = d && !d.done && d.createdMs ? histAdd(d, 'expired', now) : histOf(d);
-      const nd = {pid, pair:PAIR[1], dir:i.dir, tf:prefs.frame, entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, kind:i.kind, score:i.score, createdMs:now, by:user.uid, done:false, status:'active', history:hist};
-      tx.set(ref, nd);
-      return {sg:nd, mine:true};
-    });
+    if(i.locked) return;
+    const out = await publishSignal(i, pid, PAIR[1], prefs.frame);
     if(pid !== PID || !out.sg) return;
     sharedSig = out.sg;
     applyAutoSignal(out.sg);
+    newSignalSound();
     toast(out.mine ? 'Signal generated for ' + PAIR[1] + '.' + (prev ? ' The previous signal was closed (' + prev + ').' : '') + ' Every member sees this same signal until it hits TP, SL, BE or its entry is missed.'
       : 'A signal is already running on ' + PAIR[1] + '. Showing the same signal every member sees.', 7000);
   }catch(e){ toast('Could not share the signal (' + (e.code || e.message) + '). Check the Firestore rules for autoSignals.', 8000); }
@@ -4023,15 +4237,25 @@ async function pushAutoStatus(){
   try{
     if(!fb || !user || !trade || !isAutoSig() || !isFinal(trade)) return;
     const parts = loadedSigId.split(':'), pid = parts[1], ms = +parts[2], key = loadedSigId + ':' + trade.status;
-    if(autoPushed === key) return;
+    if(trade.placed !== ms || autoPushed === key) return;
     autoPushed = key;
     await finishAuto(pid, ms, trade.status);
   }catch(e){ autoPushed = ''; console.warn('autoSignal status', e); }
 }
 
+/* A fresh Auto Analyze starts with a clean chart: old signal, trade box and levels are removed (hand drawings stay) */
+function clearOldSignal(){
+  sigAutoOn = false; store.set('sigAutoOn', null);
+  lvPlaced = false; lv = null; lvEdited = false; pickField = null; hint('');
+  sigPending = null; autoSetup = null;
+  trade = null; store.set('trade', null); tradeForm.reset(); renderTrade();
+  setSigLink('');
+}
 function runAuto(){
+  try{ audio(); }catch(e){}   // unlock sound while this is still a tap
   if(candles.length < 50){ toast('Chart data has not loaded yet. Your credit was not used.', 5000); return; }
   if(!spendCredit()){ toast('Your free analyses are used up. Upgrade to VIP for unlimited analysis.', 5000); openAcct(); return; }
+  clearOldSignal();
   savePass(isVipActive() ? null : {uid:user.uid, pid:PID, tf:prefs.frame, t:candles[candles.length-1].t});
   setAuto(true); showTab('analysis');
   if(!isVipActive()) toast('1 credit used. ' + credits() + ' left.', 4000);
@@ -4249,6 +4473,11 @@ function vipTick(){
   box.hidden = !show;
   $('menuVip').hidden = !vip;
   $('vipBadge').hidden = !vip; document.body.classList.toggle('is-vip', vip);
+  if($('layersBtn').hidden === vip){   // Chart tools: show for VIP, hide for everyone else
+    $('layersBtn').hidden = $('layersSep').hidden = $('showSec').hidden = !vip;
+    if(!vip) closeM('m-layers');
+    draw();
+  }
   if(show){
     const t = Math.ceil(left/1000), p = n => String(n).padStart(2,'0');
     box.textContent = left > 864e5 ? 'VIP ' + Math.floor(t/3600) + 'h left' : 'VIP ' + p(Math.floor(t/3600)) + ':' + p(Math.floor(t/60)%60) + ':' + p(t%60);
