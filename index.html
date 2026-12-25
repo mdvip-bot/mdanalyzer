@@ -235,7 +235,7 @@
   .abrand.big{font-size:12px;color:var(--muted);margin-bottom:8px;letter-spacing:.16em}
   .ahero h3{font-size:26px;font-weight:700;color:var(--ink)}
   .ahero p:empty{display:none} .ahero p{margin-top:8px}
-  .acols{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center}
+  .acols{display:grid;grid-template-columns:1fr;gap:12px;max-width:360px;margin:0 auto}
   .fl,.fr{display:flex;flex-direction:column;gap:12px;min-width:0}
   .fr{align-items:stretch;text-align:center}
   input.pill,.btn.pill{border-radius:999px;min-height:46px;padding:10px 18px}
@@ -679,9 +679,34 @@
 .hm-help{position:relative}.hm-help summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:34px;padding:6px 14px;border-radius:999px;font-weight:600;color:var(--muted)}.hm-help summary::-webkit-details-marker{display:none}.hm-help summary::after{content:"▾"}.hm-help[open] summary::after{content:"▴"}
 .hm-help div{position:absolute;top:calc(100% + 6px);right:0;z-index:70;width:200px;display:flex;flex-direction:column;padding:6px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0f172a33}.hm-help a{display:flex;align-items:center;min-height:42px;padding:6px 14px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:14px;font-weight:600}.hm-help a:hover{background:var(--raise)}
 @media (max-width:900px) and (min-height:501px),(max-width:600px){header .hnav .hm-help{flex:none;margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}.hm-help summary{min-height:44px;font-size:15px;border-radius:10px}.hm-help div{position:static;width:auto;border:0;box-shadow:none;padding:0 0 0 10px}.hm-help:not([open]) div{display:none}}
+  /* Login gate: nothing but the sign-in card until logged in */
+  body.locked>*:not(#m-auth):not(#toast){visibility:hidden!important;opacity:0!important;pointer-events:none!important}
+  body.locked #m-auth{display:flex!important;background-color:#f1f5f9}
+  body.locked #m-auth .aclose,body.locked #m-auth .aback{display:none}
+  /* ---- Login screen: one card for every screen size ---- */
+  #m-auth.authm{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto;overscroll-behavior:contain;
+    padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  #m-auth .abox{box-sizing:border-box;flex:none;margin:auto;width:100%;max-width:420px;height:auto;max-height:none;overflow:hidden;padding:32px 28px 24px;
+    background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:24px;box-shadow:0 20px 60px #0f172a1f}
+  #m-auth .abar,#m-auth .aclose,#m-auth .ag{display:none}
+  #m-auth .abrand.big{display:block;font-size:13px;white-space:normal}
+  #m-auth .acols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:none;margin:0}
+  #m-auth input.pill,#m-auth .btn.pill{box-sizing:border-box;width:100%;min-height:50px;font-size:16px}
+  #m-auth .tog,#m-auth .anote{font-size:13px;line-height:1.5}
+  #m-auth .tog a,#m-auth .anote a{display:inline-block;padding:6px 2px}
+  @media (max-width:360px){ #m-auth .abox{padding:22px 16px 18px;border-radius:18px} }
+  /* phones held sideways: heading on the left, form on the right */
+  @media (max-height:500px) and (min-width:560px){
+    #m-auth .abox{max-width:720px;padding:18px 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);column-gap:28px;align-content:center}
+    #m-auth .ahero{grid-column:1;grid-row:1/span 4;align-self:center;margin:0}
+    #m-auth .abox>form,#m-auth #authMsg,#m-auth .anote{grid-column:2}
+    #m-auth input.pill,#m-auth .btn.pill{min-height:44px}
+    #m-auth .acols,#m-auth .fl,#m-auth .fr{gap:8px}
+    #m-auth .anote{margin-top:6px}
+  }
 </style>
 </head>
-<body class="panel-closed">
+<body class="panel-closed locked">
 
 <header>
   <button type="button" class="hbtn hmenu" id="hMenu" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="hnav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -694,7 +719,7 @@
       <button type="button" data-hm="menuAcct" hidden>My Account</button>
       <button type="button" data-hm="menuRes" hidden>Results</button>
       <button type="button" data-hm="menuSet" hidden>Settings</button>
-      <a class="hm-vip" href="vip.html" hidden>★ VIP Member</a>
+      <a class="hm-vip" hidden>★ VIP Member</a>
     </div>
   <details class="hm-help"><summary>Help</summary><div><a href="help.html" target="_blank" rel="noopener">Account help</a><a href="https://t.me/md_analyzer_admin" target="_blank" rel="noopener">Telegram admin</a><a href="https://t.me/mdautoanalyzer" target="_blank" rel="noopener">Telegram channel</a><a href="mailto:support@example.com">Email us</a></div></details>
   </nav>
@@ -917,28 +942,23 @@
   <form id="authForm" novalidate>
     <div class="acols">
       <div class="fl">
-        <input class="pill" name="name" id="fName" placeholder="Full Name" aria-label="Full Name" autocomplete="name" hidden>
         <input class="pill" name="email" type="email" placeholder="Email Address" aria-label="Email Address" autocomplete="email">
         <input class="pill" name="pw" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
-        <input class="pill" name="pw2" id="fPw2" type="password" placeholder="Confirm Password" aria-label="Confirm Password" autocomplete="new-password" hidden>
       </div>
       <div class="fr">
         <button class="btn primary pill" id="authGo">Log In</button>
-        <p class="tog"><span id="togText">Don't have an account?</span> <button type="button" class="link" id="togBtn">Sign up</button></p>
-        <div class="or"><span>Or</span></div>
-        <button type="button" class="btn pill soc" data-soc="Google"><span class="si">G</span>Continue with Google</button>
-        <button type="button" class="btn pill soc" data-soc="Facebook"><span class="si">f</span>Continue with Facebook</button>
+        <p class="tog">No account? <a href="https://t.me/md_analyzer_admin" target="_blank" rel="noopener">Contact the admin</a></p>
       </div>
     </div>
   </form>
   <p id="authMsg" class="down small" role="alert"></p>
   <p class="small anote"><a href="help.html" target="_blank">Trouble signing in? Get account help</a></p>
-  <p class="muted small anote">Secure sign-in by Firebase Authentication. Your analysis credits are stored in your account. Google and Facebook sign-in must be enabled in your Firebase console.</p></div></div>
+  <p class="muted small anote">Secure sign-in by Firebase Authentication. Your analysis credits are stored in your account.</p></div></div>
 <div id="acctMenu" role="menu" hidden>
   <button type="button" role="menuitem" id="menuAcct">Account</button>
   <button type="button" role="menuitem" id="menuRes">Results</button>
   <button type="button" role="menuitem" id="menuSet">Settings</button>
-  <a id="menuVip" role="menuitem" href="vip.html" hidden>★ VIP Member</a>
+  <a id="menuVip" role="menuitem" hidden>★ VIP Member</a>
 </div>
 <div class="modal" id="m-set" hidden><div class="mbox" role="dialog" aria-label="Settings">
   <div class="mhead"><div class="sethead"><button class="btn" type="button" id="setBack" aria-label="Back to Settings" hidden>←</button><b id="setTitle">Settings</b></div><button class="btn" data-close aria-label="Close">✕</button></div>
@@ -1004,7 +1024,7 @@
   </div>
   <div class="crcard"><div class="muted small" style="margin-bottom:6px">Recent usage</div><div id="crLog"></div></div>
   <p class="muted small">Standard members get 10 free credits, used by one Auto Analyze run. VIP members have unlimited analysis. Chart updates, drawings and PNG downloads are always free.</p>
-  <div class="btns"><button class="btn" id="pushBtn" type="button" hidden>🔔 Enable signal alerts</button><a class="btn blue" id="upgradeBtn" href="vip.html">Upgrade to VIP</a><button class="btn primary" id="signOut">Sign Out</button></div>
+  <div class="btns"><button class="btn" id="pushBtn" type="button" hidden>🔔 Enable signal alerts</button><button class="btn primary" id="signOut">Sign Out</button></div>
 </div></div>
 <div class="checkin" id="m-checkin" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="ciTitle" aria-describedby="ciIntro">
   <div class="mhead"><b id="ciTitle">Daily account check-in</b><span class="muted small" id="ciDate"></span></div>
@@ -2346,7 +2366,7 @@ function render(){
     const hide = staleTrade(), i = prefs.auto && result && result.idea;
     if(trade && !hide) paintTrade(pw);
     else if(autoSetup) paintTrade(pw, autoSetup);
-    else if(isConfirmed(i)) paintTrade(pw, sharedTrade() || {...i, tp3:0, status:'pending', placed:candles[candles.length-1].t, pip:pipOf(PID)});
+    else if(isConfirmed(i) && !isBasic()) paintTrade(pw, sharedTrade() || {...i, tp3:0, status:'pending', placed:candles[candles.length-1].t, pip:pipOf(PID)});
   }
   g.restore();
 
@@ -2591,7 +2611,7 @@ function staleTrade(){
 }
 /* A shared signal is shown only while Auto Analyze is ON. Standard members see only the one that was running when they spent their credits. */
 function maySee(sg){
-  if(!sg || !prefs.auto || !user || !acctData) return false;
+  if(!sg || !prefs.auto || !user || !acctData || isBasic()) return false;
   return isVipActive() || (!!anaPass && anaPass.uid === user.uid && anaPass.pid === sg.pid && anaPass.sig === sg.createdMs);
 }
 function runAnalysis(){
@@ -2762,7 +2782,7 @@ function renderAnalysis(){
     if(!lv || !lvEdited) lv = {entry:i.entry, stop:i.stop, tp1:i.tp1, tp2:i.tp2, tp3:0};
     idea.append(el('b', i.dir>0?'up':'down', (i.dir>0?'BUY':'SELL')+(i.confirmed ? ' · body confirmed at ' : ' idea · at ')+i.kind),
       el('p','muted small', i.locked ? '🔒 Shared signal: every member sees these same levels. A new signal is generated only after this one hits TP, SL or BE, or its entry is missed.' : 'Edit any level. The chart and reward : risk update instantly.'), ...ideaInfo(i));
-    if(!isConfirmed(i) && !(trade && trade.entry === i.entry)) idea.append(el('p','down small','⚠ Not confirmed, so it is not on the chart. Tap "Put on chart" if you want this entry.'));
+    if((!isConfirmed(i) || isBasic()) && !(trade && trade.entry === i.entry)) idea.append(el('p','down small',isBasic() ? 'Tap "Put on chart" to add this entry to your chart.' : '⚠ Not confirmed, so it is not on the chart. Tap "Put on chart" if you want this entry.'));
     const grid = el('div','grid'), rrBox = el('div','rrbox');
     const paintRR = () => {
       const q = lvRR(lv);
@@ -3168,7 +3188,7 @@ addEventListener('offline', () => toast('You are offline. Prices will resume whe
 addEventListener('online', () => { toast('Back online.'); loadChart(); });
 addEventListener('unhandledrejection', e => { e.preventDefault(); toast('A request failed. The chart is still running.'); });
 
-/* ---- Firebase: Authentication (email, Google, Facebook) + Firestore credits ---- */
+/* ---- Firebase: Authentication (email + password only) + Firestore credits ---- */
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyD1qdVVbnZaupb64g31GcouHNs1cA_6YG4",
   authDomain: "mdanalyzer-e7564.firebaseapp.com",
@@ -3179,12 +3199,11 @@ const FIREBASE_CONFIG = {
   measurementId: "G-RWPPF5YPMS"
 };
 const FB_BASE = 'https://www.gstatic.com/firebasejs/10.14.1/';
-let fb = null, fbAuth = null, fbDb = null, fbErr = '', signupName = '', firstAuth = true;
+let fb = null, fbAuth = null, fbDb = null, fbErr = '', firstAuth = true;
 let sess = null;   // session-manager.js
-let user = null, acctData = null, pendingAuto = false, amode = 'in';
+let user = null, acctData = null, pendingAuto = false;
 const CRED0 = 10;    // free credits for a standard member
 const RUN_COST = 10; // one Auto Analyze run uses this many: the first run finishes the free credits
-const VIP_URL = 'vip.html';
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 const credits = () => acctData ? (Number.isFinite(acctData.credits) ? acctData.credits : CRED0) : 0;
 const userRef = () => fb.Fs.doc(fbDb, 'users', user.uid);
@@ -3228,25 +3247,14 @@ function renderAcct(){
   $('crBar').style.width = vip ? '100%' : Math.max(0, Math.min(100, c / Math.max(CRED0, c) * 100)) + '%';
   $('crRows').replaceChildren(row('Auto Analyze runs', String(used)), row(vip ? 'Analysis' : 'Free credits included', vip ? 'Unlimited with VIP' : String(CRED0)),
     row('Status', vip ? 'VIP · unlimited analysis' : c <= 0 ? 'Credits finished' : c+' free credits left', c <= 0 && !vip ? 'down' : ''));
-  $('upgradeBtn').hidden = vip; paintPush();
+  paintPush();
   const log = a.log || [];
   $('crLog').replaceChildren(...(log.length ? log.map(l => row(new Date(l.t).toLocaleString('en-GB',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}), l.pair+' · '+l.tf+(l.vip ? ' · VIP' : ' · −' + RUN_COST))) : [el('span','muted small','No analyses run yet.')]));
 }
 function openAcct(){ renderAcct(); openM('m-acct'); syncCheckin(); }
-function setAm(m){
-  amode = m; const up = m === 'up';
-  $('fName').hidden = !up; $('fPw2').hidden = !up;
-  $('authForm').elements.pw.autocomplete = up ? 'new-password' : 'current-password';
-  $('authGo').textContent = up ? 'Sign Up' : 'Log In';
-  $('togText').textContent = up ? 'Already have an account?' : "Don't have an account?";
-  $('togBtn').textContent = up ? 'Log in' : 'Sign up';
-  $('authTitle').textContent = up ? 'Create account' : 'Log In';
-  $('authMsg').textContent = '';
-}
-$('togBtn').onclick = () => setAm(amode === 'up' ? 'in' : 'up');
 const overlayAuth = matchMedia('(max-width:768px)');
 function openAuth(reason){
-  $('authReason').textContent = reason || ''; setAm(amode); openM('m-auth');
+  $('authReason').textContent = reason || ''; $('authMsg').textContent = ''; openM('m-auth');
   if(!fb && fbErr) $('authMsg').textContent = fbErr;
   setTimeout(() => { if(!overlayAuth.matches) $('authForm').elements.email.focus(); }, 50);
 }
@@ -3280,13 +3288,11 @@ addEventListener('resize', () => toggleAcctMenu(false));
 function fbMessage(e){
   const m = {
     'auth/invalid-credential':'Email or password is wrong.', 'auth/wrong-password':'Email or password is wrong.', 'auth/user-not-found':'Email or password is wrong.',
-    'auth/email-already-in-use':'That email already has an account. Log in instead.', 'auth/weak-password':'Use a password of at least 6 characters.',
+    'auth/user-disabled':'This account is disabled. Contact the admin.',
     'auth/invalid-email':'Enter a valid email address.', 'auth/too-many-requests':'Too many attempts. Wait a moment and try again.',
-    'auth/network-request-failed':'Network error. Check your connection.', 'auth/popup-closed-by-user':'The sign-in window was closed.',
-    'auth/cancelled-popup-request':'The sign-in window was closed.', 'auth/popup-blocked':'The browser blocked the sign-in popup. Allow popups and try again.',
+    'auth/network-request-failed':'Network error. Check your connection.',
     'auth/operation-not-allowed':'This sign-in method is not enabled. Turn it on in Firebase Console → Authentication → Sign-in method.',
     'auth/unauthorized-domain':'This domain ('+location.hostname+') is not authorised. Add it in Firebase Console → Authentication → Settings → Authorized domains.',
-    'auth/account-exists-with-different-credential':'That email already uses a different sign-in method.',
     'auth/operation-not-supported-in-this-environment':'Sign-in needs http(s) or localhost. Open the page from a web server, not as a file.'
   };
   return m[e.code] || ('Sign-in failed: '+(e.code || e.message));
@@ -3311,17 +3317,18 @@ function watchTeam(u){
 async function onUser(u){
   watchTeam(u);
   if(!u){
+    document.body.classList.add('locked'); $('m-auth').hidden = false;
     sess.stopSession(); stopWatchers(); user = null; acctData = null; evDocs = []; paintAcct(); renderNotifs(); startSignals();
     if(!firstAuth) setAuto(false); else dropOldAnalysis(); firstAuth = false; return;
   }
-  user = {uid:u.uid, email:u.email || '', name:u.displayName || signupName || (u.email || 'Trader').split('@')[0], provider:provId(u)};
+  document.body.classList.remove('locked');
+  user = {uid:u.uid, email:u.email || '', name:u.displayName || (u.email || 'Trader').split('@')[0], provider:provId(u)};
   await loadAcct(); checkExpiry(); trackLogin();
   // single-session control: a kicked device must not mark the new one offline
   sess.startSession({auth:fbAuth, db:fbDb, user:u, onKick:() => { offlineSent = true; closeM('m-acct'); }}); paintAcct(); closeM('m-auth');
   loadLocalRead(); startWatchers(); startAutoWatch(); startSignals();
   if(firstAuth){ firstAuth = false; dropOldAnalysis(); }
   else toast('Signed in as '+user.name);
-  signupName = '';
   if(pendingAuto){ pendingAuto = false; runAuto(); }
   if(pendingSignals){ pendingSignals = false; openSignals(); }
   refreshPush();
@@ -3338,51 +3345,27 @@ async function onUser(u){
     const app = A.initializeApp(FIREBASE_CONFIG);
     fbAuth = Au.getAuth(app); fbDb = Fs.getFirestore(app); fb = {A, Au, Fs, An};
     An.isSupported().then(ok => { if(ok) An.getAnalytics(app); }).catch(() => {});   // analytics only works on http(s)
-    Au.getRedirectResult(fbAuth).catch(e => { if(e && e.code) toast(fbMessage(e), 6000); });
     Au.onIdTokenChanged(fbAuth, async u => { idTok = u ? await u.getIdToken().catch(() => '') : ''; });
     Au.onAuthStateChanged(fbAuth, onUser, () => onUser(null));
   }catch(e){
     fbErr = 'Could not load Firebase. Check your internet connection or ad blocker, then reload.';
-    console.warn(e); firstAuth = false;
+    console.warn(e); firstAuth = false; $('authMsg').textContent = fbErr;
   }
 })();
 $('authForm').onsubmit = async e => {
   e.preventDefault();
-  const f = e.target, email = f.email.value.trim(), pw = f.pw.value, name = f.name.value.trim(), msg = t => $('authMsg').textContent = t;
+  const f = e.target, email = f.email.value.trim(), pw = f.pw.value, msg = t => $('authMsg').textContent = t;
   if(!fb) return msg(fbErr || 'Firebase is still loading. Try again in a moment.');
-  if(amode === 'up' && !name) return msg('Enter your full name.');
   if(!/^\S+@\S+\.\S+$/.test(email)) return msg('Enter a valid email address.');
   if(pw.length < 6) return msg('Use a password of at least 6 characters.');
-  if(amode === 'up' && pw !== f.pw2.value) return msg('Passwords do not match.');
   $('authGo').disabled = true; msg('');
   sess.prepareLogin();
   try{
-    if(amode === 'up'){
-      signupName = name;
-      const cred = await fb.Au.createUserWithEmailAndPassword(fbAuth, email, pw);
-      await fb.Au.updateProfile(cred.user, {displayName:name}).catch(() => {});
-      if(user){ user.name = name; if(acctData) acctData.name = name; fb.Fs.updateDoc(userRef(), {name}).catch(() => {}); paintAcct(); }
-    }else await fb.Au.signInWithEmailAndPassword(fbAuth, email, pw);
+    await fb.Au.signInWithEmailAndPassword(fbAuth, email, pw);
     f.reset();
-  }catch(err){ signupName = ''; msg(fbMessage(err)); }
+  }catch(err){ msg(fbMessage(err)); }
   finally{ $('authGo').disabled = false; }
 };
-document.querySelectorAll('[data-soc]').forEach(b => b.onclick = async () => {
-  const msg = t => $('authMsg').textContent = t;
-  if(!fb) return msg(fbErr || 'Firebase is still loading. Try again in a moment.');
-  const provider = b.dataset.soc === 'Google' ? new fb.Au.GoogleAuthProvider() : new fb.Au.FacebookAuthProvider();
-  if(b.dataset.soc === 'Google') provider.setCustomParameters({prompt:'select_account'});
-  msg('');
-  sess.prepareLogin();
-  try{ await fb.Au.signInWithPopup(fbAuth, provider); }
-  catch(err){
-    // popup blocked / unsupported (some mobile and in-app browsers): fall back to a full-page redirect
-    if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/web-storage-unsupported'].includes(err.code) && location.protocol.startsWith('http')){
-      try{ msg('Opening sign-in…'); await fb.Au.signInWithRedirect(fbAuth, provider); return; }catch(e2){ err = e2; }
-    }
-    msg(fbMessage(err)); toast(fbMessage(err), 6000);
-  }
-});
 $('signOut').onclick = async () => { try{ await markOffline(); }catch{} sess?.endSession(); try{ await fb.Au.signOut(fbAuth); }catch{} closeM('m-acct'); toast('Signed out.'); };
 /* ================= VIP status, presence tracking, Signals and Notifications ================= */
 var sigPending = null;   // var on purpose: loadChart() may read it before this line has run
@@ -3417,7 +3400,9 @@ function isVipActive(){
   const ex = toMs(acctData.vipExpiresAt);
   return !(ex && ex <= Date.now());
 }
-const vipKey = () => [acctData && acctData.isVip, acctData && acctData.vipStatus, acctData ? toMs(acctData.vipExpiresAt) : 0, isVipActive()].join('|');
+/* 14 day package (users/{uid}.vipPlan 'basic'): Auto Analyze never puts a signal on the chart. The member gets their own analysis and taps "Put on chart". */
+const isBasic = () => isVipActive() && acctData.vipPlan === 'basic' && !(toMs(acctData.vipFullUntil) > Date.now());
+const vipKey = () => [acctData && acctData.vipPlan, acctData && acctData.isVip, acctData && acctData.vipStatus, acctData ? toMs(acctData.vipExpiresAt) : 0, acctData ? toMs(acctData.vipFullUntil) : 0, isVipActive()].join('|');
 function provId(u){
   const p = (u.providerData && u.providerData[0] && u.providerData[0].providerId) || u.providerId || 'password';
   return ({'password':'email', 'google.com':'google', 'facebook.com':'facebook'})[p] || p;
@@ -3482,11 +3467,12 @@ function renderVip(){
   $('vipName').textContent = active ? 'VIP member' : expired ? 'VIP expired' : 'Not a VIP member';
   $('vipSt').textContent = label; $('vipSt').className = 'stp ' + (active ? 'active' : expired ? 'empty' : '');
   const rows = [row('VIP status', label, active ? 'up' : expired ? 'down' : '')];
+  if(active) rows.push(row('Package', isBasic() ? '14 days · manual "Put on chart"' : 'Full features'));
   if(st) rows.push(row('VIP started', fmtDate(st)));
   if(ex) rows.push(row(active ? 'VIP expires' : 'VIP expired on', fmtDate(ex) + (active ? ' · '+Math.max(0, Math.ceil((ex-now)/864e5))+' day(s) left' : '')));
   else if(active) rows.push(row('VIP expires', 'No expiry date'));
   if(active && ex){ const m = Math.max(0, Math.ceil((ex-now)/6e4)); rows.push(row('Time left', Math.floor(m/60) + 'h ' + (m%60) + 'm')); }
-  rows.push(el('p','muted small', active ? 'VIP unlocks full signals and targeted updates.' : expired ? 'Your VIP access has ended. Your credits and history are kept. Tap Upgrade to VIP to renew.' : 'VIP unlocks full signals and targeted updates. Tap Upgrade to VIP to get access.'));
+  rows.push(el('p','muted small', active ? 'VIP unlocks full signals and targeted updates.' : expired ? 'Your VIP access has ended. Your credits and history are kept. Contact the admin to renew.' : 'VIP unlocks full signals and targeted updates.'));
   $('vipRows').replaceChildren(...rows);
 }
 
@@ -3758,7 +3744,7 @@ function startWatchers(){
     if(!$('m-acct').hidden) renderAcct();
     syncCheckin();
     if(isVipActive() !== !!unsubSig) startSignals();
-    if(vipKey() !== was){ catchUpTp(); renderSignals(); renderResults(); renderNotifs(); paintPush(); reconcileLoadedSignal(); }
+    if(vipKey() !== was){ if(isBasic() && isAutoSig()) clearOldSignal(); if(prefs.auto && candles.length) runAnalysis(); catchUpTp(); renderSignals(); renderResults(); renderNotifs(); paintPush(); reconcileLoadedSignal(); }
   }, e => console.warn('User listener', e));
   unsubNotif = Fs.onSnapshot(Fs.query(Fs.collection(fbDb,'notifications'), Fs.orderBy('createdAt','desc'), Fs.limit(50)), snap => {
     const first = notifFirst; notifFirst = false; notifErr = '';
@@ -3948,8 +3934,7 @@ function sigCard(s, vip){
     }
     foot.append(acts);
   }else{
-    const b = el('button','btn','Unlock with VIP'); b.type = 'button';
-    b.onclick = () => { if(user){ location.href = VIP_URL; } else { pendingSignals = true; closeM('m-signals'); openAuth('Log in to view VIP signals'); } };
+
     foot.append(b);
   }
   c.append(foot);
@@ -3973,9 +3958,7 @@ function renderSignals(){
       el('span','', !user ? 'Entry, stop loss, targets, notes and one-tap chart loading are for active VIP members.'
         : 'Entry, stop loss, targets, notes and one-tap chart loading need an active VIP membership.'));
     txt.innerHTML = LOCK_ICO; txt.append(inner);
-    const b = el('button','btn primary', user ? 'Get VIP' : 'Log In'); b.type = 'button';
-    b.onclick = () => { if(user){ location.href = VIP_URL; return; } closeM('m-signals'); if(false) openAcct(); else { pendingSignals = true; openAuth('Log in to view VIP signals'); } };
-    gate.append(txt, b);
+    gate.append(txt);
   }
   if(vip) gate.append(txt);
   $('sigGate').replaceChildren(gate);
@@ -4388,8 +4371,7 @@ function renderResults(){
   $('resRep').replaceChildren(...(!locked && state === 'live' && items.length ? [resReport(items)] : [])); $('resLive').hidden = locked; $('resLiveDot').hidden = locked;
   if(!user) return list.replaceChildren(el('div', 'sigempty', 'Log in with a VIP account to see signal results.'));
   if(locked){
-    const b = el('button', 'btn primary', 'Get VIP'); b.type = 'button'; b.onclick = () => { location.href = VIP_URL; };
-    const box = el('div', 'sigempty', 'Results are for active VIP members only. '); box.append(b);
+    const box = el('div', 'sigempty', 'Results are for active VIP members only.');
     return list.replaceChildren(box);
   }
   if(state === 'error') return list.replaceChildren(el('div', 'sigempty', error));
@@ -4546,7 +4528,7 @@ function showShared(){
 /* When a closed candle brings a new confirmed setup and nothing is running, publish it for everyone.
    Done by VIP members with Auto Analyze ON (their analysis is the live one). */
 async function maybeAutoShare(){
-  if(autoBusy || !fb || !user || !prefs.auto || !isVipActive() || sharedKnown !== PID || !layerData || candles.length < 50) return;
+  if(autoBusy || !fb || !user || !prefs.auto || !isVipActive() || isBasic() || sharedKnown !== PID || !layerData || candles.length < 50) return;
   if(sharedSig && autoLive(sharedSig)) return;
   const pid = PID, tf = prefs.frame, last = candles[candles.length-1];
   if(Date.now() - last.t > STEP[tf]*2) return;               // market closed or feed stopped
@@ -4567,6 +4549,7 @@ async function maybeAutoShare(){
 }
 async function shareAutoSignal(){
   if(!fb || !user || !result) return;
+  if(isBasic()){ toast(result.idea ? 'Analysis ready. Open the Analyze tab and tap "Put on chart".' : 'No setup on ' + PAIR[1] + ' right now.', 6000); return; }
   let prev = '';
   if(await resolveShared(true)){      // the running signal is already over (TP / SL / BE / entry missed): close it, then analyse the live market
     prev = resLabel(sharedSig.status);
@@ -4617,6 +4600,7 @@ function clearOldSignal(){
 }
 /* A signal already running on this pair: just show it (no credit used). Returns true if it was shown. */
 async function showRunning(){
+  if(isBasic()) return false;                  // 14 day package: always a fresh analysis of their own
   const pid = PID;
   if(sharedKnown !== pid && fb && user){       // the live listener has not answered yet
     try{
@@ -4631,7 +4615,7 @@ async function showRunning(){
   if(tradeSide(b.entry, b.stop, b.tp1, b.tp2).error) return false;
   const sim = simSignal({...sg, pid, ms:sg.createdMs});
   if(sim && isFinal({status:sim.status})) return false;   // already over: analyse the live market instead
-  if(!isVipActive() && !spendCredit()){ toast('Your free credits are used up. Upgrade to VIP for unlimited analysis.', 5000); openAcct(); return true; }
+  if(!isVipActive() && !spendCredit()){ toast('Your free credits are used up. Contact the admin for unlimited analysis.', 5000); openAcct(); return true; }
   clearOldSignal();
   const tf = FRAMES.some(f => f[1] === sg.tf) ? sg.tf : prefs.frame;
   savePass(isVipActive() ? null : {uid:user.uid, pid, tf, t:sg.createdMs, sig:sg.createdMs});   // only up to the signal time
@@ -4654,7 +4638,7 @@ async function runAuto(){
     if(shown) return;
   }
   if(candles.length < 50){ toast('Chart data has not loaded yet. Your credit was not used.', 5000); return; }
-  if(!spendCredit()){ toast('Your free analyses are used up. Upgrade to VIP for unlimited analysis.', 5000); openAcct(); return; }
+  if(!spendCredit()){ toast('Your free analyses are used up. Contact the admin for unlimited analysis.', 5000); openAcct(); return; }
   clearOldSignal();
   savePass(isVipActive() ? null : {uid:user.uid, pid:PID, tf:prefs.frame, t:candles[candles.length-1].t});
   showTools(); setAuto(true); showTab('analysis');
@@ -4666,7 +4650,7 @@ async function runAuto(){
 }
 function requestAuto(){
   if(prefs.auto){ setAuto(false); return; }
-  if(!user){ pendingAuto = true; openAuth('Log in or sign up to use Auto Analyze'); return; }
+  if(!user){ pendingAuto = true; openAuth('Log in to use Auto Analyze'); return; }
   if(candles.length < 50){ toast(candles.length ? 'Not enough candles yet. Try a longer history or another timeframe.' : 'Chart data has not loaded yet. Wait for the chart, then try again. Your credit was not used.', 5000); return; }
   if(isAutoSig() && trade && isFinal(trade)) setSigLink('');   // finished shared signal: analyse the live market, not that signal's time
   runAuto();
@@ -5002,7 +4986,7 @@ function exportPng(){
     x.fillText(now.toLocaleString('en-GB',{dateStyle:'medium', timeStyle:'medium'})+'  ·  '+now.toISOString().slice(11,16)+' UTC', w-12, 35);
     x.save(); x.globalAlpha = .07; x.translate(w/2, 46+ch/2); x.rotate(-.3); x.textAlign = 'center'; x.fillStyle = '#1d4ed8'; x.font = '700 44px sans-serif';
     x.fillText('MD AUTO ANALYZER', 0, 0); x.restore();
-    const fy = 46 + ch + 15, i = trade ? {dir:trade.dir, entry:trade.entry, stop:trade.stop, tp1:trade.tp1, tp2:trade.tp2, tp3:trade.tp3, tp4:trade.tp4, live:true} : (result && prefs.auto && result.idea);
+    const fy = 46 + ch + 15, i = trade ? {dir:trade.dir, entry:trade.entry, stop:trade.stop, tp1:trade.tp1, tp2:trade.tp2, tp3:trade.tp3, tp4:trade.tp4, live:true} : (result && prefs.auto && !isBasic() && result.idea);
     x.textAlign = 'left'; x.fillStyle = '#64748b'; x.font = '11px sans-serif'; x.fillText(activeSource ? srcLabel(activeSource) : '', 12, fy);
     x.textAlign = 'right'; x.fillStyle = i ? (i.dir > 0 ? '#2563eb' : '#111827') : '#64748b';
     x.fillText(i ? `${i.dir>0?'BUY':'SELL'}${i.live?'':' idea'}  E ${i.entry.toFixed(DP)}  SL ${i.stop.toFixed(DP)}  TP1 ${i.tp1.toFixed(DP)}${i.tp2?'  TP2 '+i.tp2.toFixed(DP):''}${i.tp3?'  TP3 '+i.tp3.toFixed(DP):''}${i.tp4?'  TP4 '+i.tp4.toFixed(DP):''}` : prefs.auto ? 'No setup' : 'Auto Analyze off', w-12, fy);
