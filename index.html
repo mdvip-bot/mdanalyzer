@@ -1023,7 +1023,7 @@
     <div id="vipRows"></div>
   </div>
   <div class="crcard"><div class="muted small" style="margin-bottom:6px">Recent usage</div><div id="crLog"></div></div>
-  <p class="muted small">Standard members get 10 free credits, used by one Auto Analyze run. VIP members have unlimited analysis. Chart updates, drawings and PNG downloads are always free.</p>
+  <p class="muted small">Standard members get 10 free credits, used by one Auto Analyze run. The 14 day VIP package includes 2 analyses a day; other VIP packages are unlimited. Chart updates, drawings and PNG downloads are always free.</p>
   <div class="btns"><button class="btn" id="pushBtn" type="button" hidden>🔔 Enable signal alerts</button><button class="btn primary" id="signOut">Sign Out</button></div>
 </div></div>
 <div class="checkin" id="m-checkin" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="ciTitle" aria-describedby="ciIntro">
@@ -2614,14 +2614,34 @@ function maySee(sg){
   if(!sg || !prefs.auto || !user || !acctData || isBasic()) return false;
   return isVipActive() || (!!anaPass && anaPass.uid === user.uid && anaPass.pid === sg.pid && anaPass.sig === sg.createdMs);
 }
+/* 14 day package: DAY_MAX analyses a day, reset at 00:00 Sri Lanka time. Stored in users/{uid}.anaDay / anaCount. */
+const DAY_MAX = 2;
+const dayNo = () => Math.floor((Date.now() + 19800000) / 86400000);
+const dayLeft = () => Math.max(0, DAY_MAX - (acctData && acctData.anaDay === dayNo() ? acctData.anaCount || 0 : 0));
+const metered = () => !isVipActive() || isBasic();   // these accounts see only the analysis they used a credit for
+async function spendDaily(){
+  const ref = userRef(), day = dayNo();
+  try{
+    const count = await fb.Fs.runTransaction(fbDb, async tx => {
+      const d = (await tx.get(ref)).data() || {};
+      const c = d.anaDay === day ? d.anaCount || 0 : 0;
+      if(c >= DAY_MAX) return 0;
+      tx.update(ref, {anaDay:day, anaCount:c + 1});
+      return c + 1;
+    });
+    acctData.anaDay = day; acctData.anaCount = count || DAY_MAX;
+    return count > 0;
+  }catch(e){ toast('Could not use a daily analysis (' + (e.code || e.message) + '). Check your connection and device time.', 6000); return null; }
+}
+const dayDoneMsg = () => 'You have used today\'s ' + DAY_MAX + ' analyses. They reset at 12:00 AM (Sri Lanka time).';
 function runAnalysis(){
   result = null; anaMiss = false;
   // Chart tools layers: always the live market, whether Auto Analyze is ON or OFF
   const n = candles.length;
   layerData = n > 1 ? analyze(candles.slice(0,-1), +prefs.swing, candles[n-1].o, analysisOpts(candles[n-1].t)) : null;
-  const free = prefs.auto && !!user && !!acctData && !isVipActive();
+  const free = prefs.auto && !!user && !!acctData && metered();
   if(free && (!passOk() || (candles.length > 1 && anaPass.t < candles[0].t))){
-    setAuto(false); toast('That analysis has ended. Run Auto Analyze again (needs free credits or VIP).', 5000); return;
+    setAuto(false); toast(isBasic() ? 'That analysis has ended. Run Auto Analyze again (uses 1 of your ' + DAY_MAX + ' daily analyses).' : 'That analysis has ended. Run Auto Analyze again (needs free credits or VIP).', 5000); return;
   }
   if(candles.length > 1){
     let k = candles.length - 1;
@@ -3240,13 +3260,14 @@ function renderAcct(){
   if(!user) return;
   renderVip(); renderCheckin();
   const a = acctData || {}, c = credits(), used = a.used || 0, vip = isVipActive();
-  const st = vip ? 'Unlimited' : c <= 0 ? 'Finished' : 'Active';
+  const day = isBasic(), left = day ? dayLeft() : 0;
+  const st = day ? (left ? 'Active' : 'Finished') : vip ? 'Unlimited' : c <= 0 ? 'Finished' : 'Active';
   $('acName').textContent = user.name; $('acMail').textContent = user.email; $('acAv').textContent = (user.name || '?').trim().charAt(0).toUpperCase();
-  $('crNum').textContent = vip ? 'Unlimited' : c; $('crNum').style.fontSize = vip ? '24px' : '';
-  $('crSt').textContent = st; $('crSt').className = 'stp ' + (vip ? 'active' : c <= 0 ? 'empty' : 'active');
-  $('crBar').style.width = vip ? '100%' : Math.max(0, Math.min(100, c / Math.max(CRED0, c) * 100)) + '%';
-  $('crRows').replaceChildren(row('Auto Analyze runs', String(used)), row(vip ? 'Analysis' : 'Free credits included', vip ? 'Unlimited with VIP' : String(CRED0)),
-    row('Status', vip ? 'VIP · unlimited analysis' : c <= 0 ? 'Credits finished' : c+' free credits left', c <= 0 && !vip ? 'down' : ''));
+  $('crNum').textContent = day ? left + ' / ' + DAY_MAX : vip ? 'Unlimited' : c; $('crNum').style.fontSize = vip ? '24px' : '';
+  $('crSt').textContent = st; $('crSt').className = 'stp ' + (st === 'Finished' ? 'empty' : 'active');
+  $('crBar').style.width = day ? (left / DAY_MAX * 100) + '%' : vip ? '100%' : Math.max(0, Math.min(100, c / Math.max(CRED0, c) * 100)) + '%';
+  $('crRows').replaceChildren(row('Auto Analyze runs', String(used)), row(vip ? 'Analysis' : 'Free credits included', day ? DAY_MAX + ' per day' : vip ? 'Unlimited with VIP' : String(CRED0)),
+    row('Status', day ? (left ? left + ' left today' : 'Resets at 12:00 AM') : vip ? 'VIP · unlimited analysis' : c <= 0 ? 'Credits finished' : c+' free credits left', c <= 0 && !vip ? 'down' : ''));
   paintPush();
   const log = a.log || [];
   $('crLog').replaceChildren(...(log.length ? log.map(l => row(new Date(l.t).toLocaleString('en-GB',{timeZone:'Asia/Colombo', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}), l.pair+' · '+l.tf+(l.vip ? ' · VIP' : ' · −' + RUN_COST))) : [el('span','muted small','No analyses run yet.')]));
@@ -3467,7 +3488,7 @@ function renderVip(){
   $('vipName').textContent = active ? 'VIP member' : expired ? 'VIP expired' : 'Not a VIP member';
   $('vipSt').textContent = label; $('vipSt').className = 'stp ' + (active ? 'active' : expired ? 'empty' : '');
   const rows = [row('VIP status', label, active ? 'up' : expired ? 'down' : '')];
-  if(active) rows.push(row('Package', isBasic() ? '14 days · manual "Put on chart"' : 'Full features'));
+  if(active) rows.push(row('Package', isBasic() ? '14 days · ' + DAY_MAX + ' analyses a day' : 'Full features'));
   if(st) rows.push(row('VIP started', fmtDate(st)));
   if(ex) rows.push(row(active ? 'VIP expires' : 'VIP expired on', fmtDate(ex) + (active ? ' · '+Math.max(0, Math.ceil((ex-now)/864e5))+' day(s) left' : '')));
   else if(active) rows.push(row('VIP expires', 'No expiry date'));
@@ -3993,7 +4014,7 @@ function loadSignal(s){
   if(pairChange) setPair(known[0]);            // resets the form and reloads the chart
   fillTrade({entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4});
   setSigLink(side.error ? '' : s.id, s.ms);
-  if(!prefs.auto){ sigAutoOn = true; store.set('sigAutoOn', true); setAuto(true); }   // VIP only (checked above): no credit is spent, analysis shows with the signal
+  if(!prefs.auto && !isBasic()){ sigAutoOn = true; store.set('sigAutoOn', true); setAuto(true); }   // VIP only (checked above): no credit is spent, analysis shows with the signal
   if(!pairChange && (frameChange || histNeeded())) loadChart();  // candles reload (older ones too), then runAnalysis() uses the signal time
   else if(!pairChange){ applySigPending(); runAnalysis(); focusSignal(); draw(); }
   showTab('trade');
@@ -4638,11 +4659,22 @@ async function runAuto(){
     if(shown) return;
   }
   if(candles.length < 50){ toast('Chart data has not loaded yet. Your credit was not used.', 5000); return; }
+  if(isBasic()){
+    if(dayLeft() <= 0){ toast(dayDoneMsg(), 6000); openAcct(); return; }
+    autoStarting = true;
+    let ok;
+    try{ ok = await spendDaily(); }finally{ autoStarting = false; }
+    if(ok === false){ toast(dayDoneMsg(), 6000); openAcct(); }
+    if(!ok) return;
+    for(let i = 0; i < 50 && candles.length < 50; i++) await new Promise(r => setTimeout(r, 200));   // pair or timeframe changed while saving
+    if(candles.length < 50){ toast('Chart data has not loaded yet.', 5000); return; }
+  }
   if(!spendCredit()){ toast('Your free analyses are used up. Contact the admin for unlimited analysis.', 5000); openAcct(); return; }
   clearOldSignal();
-  savePass(isVipActive() ? null : {uid:user.uid, pid:PID, tf:prefs.frame, t:candles[candles.length-1].t});
+  savePass(!metered() ? null : {uid:user.uid, pid:PID, tf:prefs.frame, t:candles[candles.length-1].t, day:dayNo()});
   showTools(); setAuto(true); showTab('analysis');
   if(!isVipActive()) toast('Free credits used. ' + credits() + ' left.', 4000);
+  else if(isBasic()) toast(dayLeft() + ' of ' + DAY_MAX + ' analyses left today.', 4000);
   if(!overlay.matches) setPanel(true);
   else { hint('Auto Analyze ON · tap the result chip for details'); setTimeout(() => hint(''), 2500); }
   if(prefs.autoPng) setTimeout(exportPng, 1800);
