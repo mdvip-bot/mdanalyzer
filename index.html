@@ -1461,12 +1461,15 @@ function stepTrade(t, high, low, ct, live){
   const atEntry = Math.abs(t.entry - t.stop) <= 1e-9;
   if(t.status === 'pending'){
     // filled as soon as the price range reaches the entry: a wick touch is enough
-    if(!(t.fromAbove ? low <= t.entry : high >= t.entry)){
+    const filled = t.fillAt && ct !== undefined && ct + STEP[prefs.frame] > t.fillAt;   // this trade's entry was already hit before
+    if(!filled && !(t.fromAbove ? low <= t.entry : high >= t.entry)){
+      if(t.fillAt) return edited;
       // price ran to TP1 without ever touching the entry: the entry is missed and the signal is closed
       if(t.dir > 0 ? high >= t.tp1 : low <= t.tp1){ t.status = 'missed'; return true; }
       return edited;
     }
     t.status = 'active';
+    t.fillAt = t.fillAt || (ct === undefined ? Date.now() : ct);
     if(lossSide && (t.dir > 0 ? low <= t.stop : high >= t.stop)) t.status = 'sl';
     return true;
   }
@@ -2730,6 +2733,7 @@ function sharedTrade(){
   const ref = candles[k];
   const b = autoBase(sg);
   const t = {entry:b.entry, stop:b.stop, tp1:b.tp1, tp2:b.tp2, tp3:0, dir:sg.dir, placed:sg.createdMs, fromAbove:ref.c >= sg.entry, status:'pending', pip:pipOf(PID), mods:sg.mods, stop0:b.stop};
+  t.fillAt = knownFill(t);
   stepStart(t, ref, sg.createdMs);
   for(let n = k+1; n < candles.length && !isFinal(t); n++) stepTrade(t, candles[n].h, candles[n].l, candles[n].t);
   stepNow(t);
@@ -2837,6 +2841,16 @@ let trade = store.get('trade', null), pickField = null;
 if(trade && !(trade.entry > 0 && trade.stop > 0 && trade.tp1 > 0)) trade = null;
 const level = k => Number(String(tradeForm.elements[k].value).replace(/,/g,'').trim()) || 0;
 function fillTrade(v){ LEVELS.forEach(k => tradeForm.elements[k].value = v[k] ? v[k] : ''); }
+/* Entry hits are saved in the browser, so rebuilding the same trade (reload, timeframe change, signal edit) never waits for the entry again */
+const fillKey = t => [PID, t.entry, t.dir, t.placed].join('|');
+const knownFill = t => (store.get('fills', {}) || {})[fillKey(t)] || 0;
+function saveFill(t){
+  if(!t || !t.fillAt) return;
+  const m = store.get('fills', {}) || {}, k = fillKey(t);
+  if(m[k]) return;
+  m[k] = t.fillAt;
+  store.set('fills', Object.fromEntries(Object.entries(m).slice(-50)));
+}
 function placeTradeNow(at){
   const sg = at > 0 && isAutoSig() && sharedSig && sharedSig.pid === PID && sharedSig.createdMs === at ? sharedSig : null;
   const base = sg && autoBase(sg);
@@ -2853,12 +2867,17 @@ function placeTradeNow(at){
     for(let i = n-1; i >= 0; i--) if(candles[i].t <= at){ k = i; break; }
   }
   const ref = candles[Math.max(0, k)];
+  const prev = trade;
   trade = {entry, stop, tp1, tp2, tp3, tp4, dir:side.dir, manual:lvPlaced, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending', pip:pipOf(PID), stop0:stop};
   if(sg) trade.mods = sg.mods || [];
+  if(at > 0) trade.fillAt = knownFill(trade);
+  else if(prev && prev.entry === entry && prev.dir === side.dir && !['pending','missed'].includes(prev.status) && !isFinal(prev))
+    Object.assign(trade, {placed:prev.placed, status:prev.status, fillAt:prev.fillAt, be:prev.be, beT:prev.beT, beSent:prev.beSent});   // only SL / TP changed: the running trade keeps running
   if(k >= 0){ stepStart(trade, ref, at); markEnd(ref); }
   for(let i = k+1; i < n && !isFinal(trade); i++){ if(stepTrade(trade, candles[i].h, candles[i].l, candles[i].t)) markEnd(candles[i]); }
   if(at > 0 && k < 0) toast('This signal is older than the candles this feed can load. Replay starts from the oldest loaded candle.', 6000);
   if(sg){ stepNow(trade); fillTrade(trade); }
+  saveFill(trade);
   store.set('trade', trade); renderTrade(); draw(); pushAutoStatus();
 }
 /* a trade is over when the stop or its last target was hit ('tp2' is only the last target when there is no TP3) */
@@ -2908,7 +2927,7 @@ function liveTrade(){
   const ranged = c.t > trade.placed && !midEdit;
   const prevSt = trade.status;
   if(stepTrade(trade, ranged ? c.h : c.c, ranged ? c.l : c.c, c.t, midEdit) || edited){
-    markEnd(c); store.set('trade', trade); renderTrade();
+    markEnd(c); saveFill(trade); store.set('trade', trade); renderTrade();
     if(trade.status !== prevSt && ['tp','tp1','tp2','tp3','tp4'].includes(trade.status)){   // live TP hit on the chart
       toast(statusText(trade), 6000);
       tpSound(ownEv() ? 'chart'+trade.placed : loadedSigId, trade.status === 'tp' ? 'tp1' : trade.status);
@@ -2929,7 +2948,7 @@ function replayTrade(){   // catch up on candles that opened while the page was 
   if(!trade) return;
   let changed = false;
   for(const c of candles) if(c.t > trade.placed && stepTrade(trade, c.h, c.l, c.t)){ markEnd(c); changed = true; }
-  if(changed) store.set('trade', trade);
+  if(changed){ saveFill(trade); store.set('trade', trade); }
   liveTrade(); renderTrade(); pushAutoStatus();
 }
 const STATUS = {pending:'Waiting for entry', missed:'Entry missed ✖ (price ran to TP1)', active:'Entry hit · trade running', tp1:'TP1 hit · running to TP2',
@@ -4149,7 +4168,8 @@ function simSignal(raw){
   let k = candles.length - 1;
   if(s.ms) for(let i = candles.length-1; i >= 0; i--) if(candles[i].t <= s.ms){ k = i; break; }
   const pip = pipOf(PID), ref = candles[k];
-  const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry, pip, mods:s.mods};
+  const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry, pip, mods:s.mods, placed:s.ms};
+  t.fillAt = knownFill(t);
   stepStart(t, ref, s.ms);
   let mfe = 0;
   for(let i = k+1; i < candles.length && !isFinal(t); i++){
@@ -5147,7 +5167,7 @@ setInterval(paintFeed, 5000);
     const sg = sharedSig && sharedSig.pid === PID && sharedSig.createdMs === trade.placed ? sharedSig : null;
     const base = sg ? autoBase(sg) : trade;
     const start = {entry:base.entry, stop:sg ? base.stop : (trade.stop0 || trade.stop), tp1:base.tp1, tp2:base.tp2, tp3:base.tp3, tp4:base.tp4,
-      dir:trade.dir, placed:trade.placed, fromAbove:trade.fromAbove, status:'pending', pip:trade.pip || pipOf(PID), mods:(trade.mods || []).slice()};
+      dir:trade.dir, placed:trade.placed, fillAt:trade.fillAt, fromAbove:trade.fromAbove, status:'pending', pip:trade.pip || pipOf(PID), mods:(trade.mods || []).slice()};
     // states[n] = the trade after candle k+n has closed
     const sim = {...start}, states = [];
     for(let i = k; i < all.length; i++){
