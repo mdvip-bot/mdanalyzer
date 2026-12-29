@@ -1148,6 +1148,20 @@ function bodyConfirm(c, z, d, atr){
   }
   return -1;
 }
+/* Targets come from the market: the liquidity and support / resistance levels in the trade direction, placed just before the level.
+   There is no upper limit on TP2. With pip targets (XAUUSD) TP1 is at least tpPips[0] and TP2 at least tpPips[1] pips,
+   and TP1 is never closer than the stop. If the market has no level there, the minimum distance is used. */
+function targets(r, d, entry, risk, pip, tpPips){
+  const pool = r.pool.map(l => ({p:l.p - d*r.atr*0.1, src:l.src}));
+  const unit = tpPips ? pip : risk, D = p => (p - entry)*d/unit;
+  const pick = (lo, hi) => pool.filter(x => D(x.p) >= lo && D(x.p) < hi).sort((x,y) => D(x.p)-D(y.p))[0];
+  const a = tpPips ? Math.max(tpPips[0], Math.ceil(risk/pip)) : 1.5;
+  const b = tpPips ? Math.max(tpPips[1], a*2) : 3;
+  const t1 = pick(a, b), t2 = pick(b, Infinity);
+  const d1 = tpPips ? a : 2, name = v => tpPips ? v + ' pips' : '1:' + v;
+  return {p1:t1 ? t1.p : entry + d*d1*unit, s1:t1 ? t1.src : name(d1),
+          p2:t2 ? t2.p : entry + d*b*unit,  s2:t2 ? t2.src : name(b)};
+}
 const MIN_EXTRA = 2;  // higher = fewer, stricter signals
 function analyze(c, L, price, opt){
   const out = {trend:0, breaks:[], obs:[], fvgs:[], qm:[], liq:[], sr:[], cons:[], atr:atrOf(c), idea:null, why:''};
@@ -1279,6 +1293,13 @@ function analyze(c, L, price, opt){
     if(broken || touches < cfg.srTouch) continue;
     levels.push({p, n:touches, i:g.i, res});
   }
+  // Every untouched swing and valid S/R level, for targets (the chart only draws the nearest few)
+  const untouched = (list, dir) => list.filter(s => { for(let k=s.i+1;k<n;k++) if(dir > 0 ? c[k].h > s.p : c[k].l < s.p) return false; return true; });
+  out.pool = [
+    ...untouched(highs,1).map(s => ({p:s.p, dir:1, src:'liquidity (BSL)'})),
+    ...untouched(lows,-1).map(s => ({p:s.p, dir:-1, src:'liquidity (SSL)'})),
+    ...levels.map(l => ({p:l.p, dir:0, src:l.res ? 'resistance' : 'support'}))
+  ];
   out.sr = [
     ...levels.filter(l => l.res && l.p > price).sort((x,y) => x.p-y.p).slice(0,cfg.srMax).map(l => ({...l, label:'R · '+l.n+' touch'+(l.n>1?'es':''), dir:-1})),
     ...levels.filter(l => !l.res && l.p <= price).sort((x,y) => y.p-x.p).slice(0,cfg.srMax).map(l => ({...l, label:'S · '+l.n+' touch'+(l.n>1?'es':''), dir:1}))
@@ -1301,7 +1322,22 @@ function analyze(c, L, price, opt){
   const zones = [...(use.qm ? out.qm : []).map(z => ({...z, kind:'QM'})), ...(use.ob ? out.obs : []).map(z => ({...z, kind:'order block'})), ...(use.fvg ? out.fvgs : []).map(z => ({...z, kind:'FVG'}))]
     .filter(z => z.dir === d && (d > 0 ? z.top < price : z.bottom > price))
     .sort((x,y) => d > 0 ? y.top-x.top : x.bottom-y.bottom);
-  let z = zones[0], cj = -1;
+  // Liquidity sweep entry: one of the last 3 candles ran a swing level or S/R with its wick and the body closed back
+  const sweepLv = [
+    ...(d > 0 ? lows : highs).filter(s => s.i >= n-300).map(s => ({p:s.p, i:s.i, swing:true})),
+    ...levels.filter(l => l.res === (d < 0)).map(l => ({p:l.p, i:l.i}))
+  ];
+  for(const l of sweepLv){
+    for(let j=n-1;j>=n-3;j--){
+      const k = c[j], ext = d > 0 ? k.l : k.h;
+      if(j <= l.i + 3 || (l.p - ext)*d <= 0 || (Math.min((k.o-l.p)*d, (k.c-l.p)*d)) <= 0) continue;
+      if(l.swing && c.slice(l.i+1, j).some(x => (l.p - (d > 0 ? x.l : x.h))*d > 0)) continue;   // already taken earlier
+      zones.push({dir:d, i:l.i, born:j-1, wick:ext, top:d > 0 ? l.p : ext, bottom:d > 0 ? ext : l.p, kind:'liquidity sweep'});
+      break;
+    }
+  }
+  zones.sort((x,y) => d > 0 ? y.top-x.top : x.bottom-y.bottom);
+  let z = zones.filter(x => (price - (d > 0 ? x.top : x.bottom))*d > 0)[0], cj = -1;
   if(use.body){
     for(const x of zones){ const j = bodyConfirm(c, x, d, atr); if(j >= 0){ z = x; cj = j; break; } }
     if(z && cj < 0){ out.why = `Waiting for a ${d>0?'bullish':'bearish'} candle body confirmation at a zone.`; return out; }
@@ -1318,15 +1354,16 @@ function analyze(c, L, price, opt){
     if(s.i < n-300) return false;
     for(let k=s.i+1;k<n;k++) if(d > 0 ? c[k].l < s.p : c[k].h > s.p) return false;
     return true;
-  }).map(s => s.p).sort((x,y) => d*(y-x));      // nearest to the zone first
+  }).map(s => s.p).concat(levels.filter(l => l.res === (d < 0)).map(l => l.p))
+    .sort((x,y) => d*(y-x));      // nearest to the zone first
   const zoneEdge = z.wick != null ? z.wick : d > 0 ? z.bottom : z.top;
   let edge = zoneEdge;
   for(const p of pools){ const gap = (edge - p)*d; if(gap > 0 && gap <= atr) edge = p; }
   const stop = edge - d*atr*0.35;
-  const stopSrc = edge === zoneEdge ? 'beyond the ' + z.kind : d > 0 ? 'below sell-side liquidity' : 'above buy-side liquidity';
+  const stopSrc = edge === zoneEdge ? 'beyond the ' + z.kind : d > 0 ? 'below support / sell-side liquidity' : 'above resistance / buy-side liquidity';
   const risk = Math.abs(entry-stop);
   if(risk > atr*4){ out.why = 'A safe stop behind liquidity is too far from the entry. Wait.'; return out; }
-  // Confirmations: the more of them agree, the further the targets may go (never beyond 1:4)
+  // Confirmations
   const rc = c.slice(-100), mid = (Math.max(...rc.map(k => k.h)) + Math.min(...rc.map(k => k.l)))/2;
   const other = z.kind === 'order block' ? out.fvgs : out.obs;
   const ema = len => c.reduce((e,k) => e + (k.c-e)*2/(len+1), c[0].c);
@@ -1357,30 +1394,12 @@ function analyze(c, L, price, opt){
     {label:'Killzone live', ok:!!cfg.kz},
     {label:'Market open', ok:cfg.open !== false}
   ];
-  const score = conf.filter(x => x.ok).length, cap = score >= 3 ? 4 : 3;
-  // Targets come from the market: liquidity pools and support / resistance in the trade direction, placed just before the level.
-  // TP1 sits between 1:1.5 and 1:(max-1), TP2 further out up to the max. If the market offers no level there, 1:2 and the max are used.
-  const R = p => (p - entry)*d/risk, pad = atr*0.1;
-  const pool = [
-    ...out.liq.filter(l => l.dir === d).map(l => ({p:l.p - d*pad, src:'liquidity (' + l.label + ')'})),
-    ...out.sr.filter(l => l.dir === -d).map(l => ({p:l.p - d*pad, src:l.res ? 'resistance' : 'support'}))
-  ];
-  const pick = (lo, hi) => pool.filter(x => R(x.p) >= lo && R(x.p) <= hi).sort((x,y) => R(x.p)-R(y.p))[0];
-  let t1, t2, p1, p2, s1, s2;
-  if(cfg.tpPips){
-    // pip based targets: TP1 at least [0] pips, TP2 about [1] pips. A market level in that zone is used, otherwise the exact pip distance.
-    // a target is never closer than the stop
-    const a = Math.max(cfg.tpPips[0], Math.ceil(risk/cfg.pip)), b = Math.max(cfg.tpPips[1], a*2), D = p => (p - entry)*d/cfg.pip;
-    const near = (lo, hi) => pool.filter(x => D(x.p) >= lo && D(x.p) <= hi).sort((x,y) => D(x.p)-D(y.p))[0];
-    t1 = near(a, a+30); p1 = t1 ? t1.p : entry + d*a*cfg.pip; s1 = t1 ? t1.src : a + ' pips';
-    t2 = near(b, b+30); p2 = t2 ? t2.p : entry + d*b*cfg.pip; s2 = t2 ? t2.src : b + ' pips';
-  }else{
-    t1 = pick(1.5, cap-1); p1 = t1 ? t1.p : entry + d*risk*2; s1 = t1 ? t1.src : '1:2 default';
-    t2 = pick(R(p1)+.75, cap); p2 = t2 ? t2.p : entry + d*risk*cap; s2 = t2 ? t2.src : '1:' + cap + ' max';
-  }
+  const score = conf.filter(x => x.ok).length;
+  const {p1, p2, s1, s2} = targets(out, d, entry, risk, cfg.pip, cfg.tpPips);
+  const R = p => (p - entry)*d/risk;
   const r2 = v => Math.round(v*10**DP)/10**DP;
   out.idea = {confirmed:cj >= 0, dir:d, entry:r2(entry), stop:r2(stop), tp1:r2(p1), tp2:r2(p2), rr:R(p1), kind:z.kind,
-    conf, score, cap, stopSrc, mode:cfg.tpPips ? 'pips' : 'rr', src1:s1, src2:s2,
+    conf, score, stopSrc, mode:cfg.tpPips ? 'pips' : 'rr', src1:s1, src2:s2,
     pips1:Math.round(Math.abs(p1-entry)/cfg.pip*10)/10, pips2:Math.round(Math.abs(p2-entry)/cfg.pip*10)/10};
   return out;
 }
@@ -1411,9 +1430,10 @@ function levelIdea(r, c, cur){
     ['sr', 'S/R or liquidity near entry', [...r.sr.filter(l => l.dir === d), ...r.liq.filter(l => l.dir === -d)].some(l => Math.abs(l.p - entry) <= atr)]
   ].filter(x => !x[0] || use[x[0]]).map(x => ({label:x[1], ok:x[2]}));
   const score = conf.filter(x => x.ok).length;
-  const pips = n => Math.round(risk*n/(pipOf(PID) || 1)*10)/10;
+  const pip = pipOf(PID) || 1, {p1, p2, s1, s2} = targets(r, d, entry, risk, pip, TP_PIPS[PID] || null);
+  const pips = p => Math.round(Math.abs(p-entry)/pip*10)/10;
   const r2 = v => Math.round(v*10**DP)/10**DP;
-  return {conf, cap:3, src1:'1:2', src2:'1:3', pips1:pips(2), pips2:pips(3), draft:true, confirmed:false, pending:!!best, fromAbove:entry <= cur, dir:d, entry:r2(entry), stop:r2(stop), tp1:r2(entry + d*risk*2), tp2:r2(entry + d*risk*3), rr:2,
+  return {conf, src1:s1, src2:s2, pips1:pips(p1), pips2:pips(p2), draft:true, confirmed:false, pending:!!best, fromAbove:entry <= cur, dir:d, entry:r2(entry), stop:r2(stop), tp1:r2(p1), tp2:r2(p2), rr:(p1 - entry)*d/risk,
     kind:best ? best.kind : 'market price', score, mode:'rr'};
 }
 /* Which side is this trade, and are the levels consistent? */
@@ -1459,7 +1479,12 @@ function stepTrade(t, high, low, ct, live){
   const edited = !isFinal(t) && applyMods(t, ct || 0);
   const lossSide = (t.entry - t.stop) * t.dir > 1e-9;    // false once the stop is at entry or in profit
   const atEntry = Math.abs(t.entry - t.stop) <= 1e-9;
+  // a signal given as 'Active' runs from that moment: in the candle it started in, wicks from before it do not count
+  const early = t.market && t.from && ct !== undefined && ct < t.from && high !== low;
+  if(early && t.status !== 'pending') return edited;
   if(t.status === 'pending'){
+    if(t.from && ct !== undefined && ct + STEP[prefs.frame] <= t.from) return edited;   // before this entry was given
+    if(early){ t.status = 'active'; t.fillAt = t.from; return true; }
     // filled as soon as the price range reaches the entry: a wick touch is enough
     const filled = t.fillAt && ct !== undefined && ct + STEP[prefs.frame] > t.fillAt;   // this trade's entry was already hit before
     if(!filled && !(t.fromAbove ? low <= t.entry : high >= t.entry)){
@@ -2776,7 +2801,7 @@ function ideaInfo(i){
   if(!i.conf) return [];
   const box = el('div','small');
   box.style.margin = '6px 0';
-  box.append(row('Confirmations', i.score + ' / ' + i.conf.length + (i.mode === 'pips' ? '' : ' · max target 1:' + i.cap)));
+  box.append(row('Confirmations', i.score + ' / ' + i.conf.length));
   i.conf.forEach(c => box.append(el('div', c.ok ? 'up' : 'muted', (c.ok ? '✓ ' : '✗ ') + c.label)));
   if(i.stopSrc) box.append(row('SL based on', i.stopSrc));
   box.append(row('TP1 based on', i.src1), row('TP2 based on', i.src2), row('TP1 / TP2 distance', i.pips1 + ' / ' + i.pips2 + ' pips'));
@@ -2871,6 +2896,12 @@ function placeTradeNow(at){
   trade = {entry, stop, tp1, tp2, tp3, tp4, dir:side.dir, manual:lvPlaced, placed, fromAbove:(k < 0 ? ref.o : ref.c) >= entry, status:'pending', pip:pipOf(PID), stop0:stop};
   if(sg) trade.mods = sg.mods || [];
   if(at > 0) trade.fillAt = knownFill(trade);
+  const src = at > 0 && !sg ? sigDocs.find(x => x.ms === at && x.entry === entry) : null;
+  if(src){   // team signal: same entry time as its card
+    trade.from = src.from; trade.market = src.market;
+    const w = src.st === 'active' && EW_BIN[src.pid] ? ewGet(ewOf(src)) : null;
+    if(w) trade.fillAt = w.filledAt || 0; else if(src.filledAt) trade.fillAt = src.filledAt; else if(src.from > src.ms) trade.fillAt = 0;   // switched back to waiting: forget the old entry hit
+  }
   else if(prev && prev.entry === entry && prev.dir === side.dir && !['pending','missed'].includes(prev.status) && !isFinal(prev))
     Object.assign(trade, {placed:prev.placed, status:prev.status, fillAt:prev.fillAt, be:prev.be, beT:prev.beT, beSent:prev.beSent});   // only SL / TP changed: the running trade keeps running
   if(k >= 0){ stepStart(trade, ref, at); markEnd(ref); }
@@ -2924,7 +2955,7 @@ function liveTrade(){
   // a candle that opened after the trade was placed counts with its full high / low, so no wick is missed
   const edited = !isFinal(trade) && applyMods(trade, Date.now());
   const midEdit = lastEdit(trade) > c.t;   // edited during this candle: earlier wicks do not count
-  const ranged = c.t > trade.placed && !midEdit;
+  const ranged = c.t > trade.placed && !midEdit && !(trade.market && trade.from > c.t);
   const prevSt = trade.status;
   if(stepTrade(trade, ranged ? c.h : c.c, ranged ? c.l : c.c, c.t, midEdit) || edited){
     markEnd(c); saveFill(trade); store.set('trade', trade); renderTrade();
@@ -3417,9 +3448,9 @@ let evDocs = [], notifTab = 'main';   // signal alerts of this device (TP / SL /
 var loadedSigId = '';   // id of the signal whose levels are on the chart now (so live edits can re-draw it); var: read by early handlers
 try{ if(trade) loadedSigId = String(store.get('sigLink', '') || ''); }catch(e){}
 const sigEdits = new Map(), sigFlash = new Set();   // session-only: id -> {at, labels}; ids to flash on the next render
-const SIG_FIELDS = [['pair','Pair'],['dir','Direction'],['tf','Timeframe'],['st','Status'],['entry','Entry'],['stop','Stop loss'],['tp1','TP1'],['tp2','TP2'],['tp3','TP3'],['tp4','TP4'],['notes','Notes']];
+const SIG_FIELDS = [['pair','Pair'],['dir','Direction'],['tf','Timeframe'],['st','Status'],['entry','Entry'],['stop','Stop loss'],['tp1','TP1'],['tp2','TP2'],['tp3','TP3'],['tp4','TP4'],['notes','Notes'],['market','Entry type']];
 const ED_LBL = {pair:'Pair',direction:'Direction',timeframe:'Timeframe',status:'Status',entry:'Entry',stopLoss:'Stop loss',tp1:'TP1',tp2:'TP2',tp3:'TP3',tp4:'TP4',note:'Notes'};
-const CHART_KEYS = ['pid','entry','stop','tp1','tp2','tp3','tp4'];
+const CHART_KEYS = ['pid','entry','stop','tp1','tp2','tp3','tp4','market'];
 const TZ = 'UTC';
 const LOCK_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
@@ -3865,6 +3896,91 @@ $('sndSave').onclick = () => {
   toast(store.set('snd', snd) ? 'Sound settings saved.' : 'Saved for this visit only. This browser blocks storage.');
 };
 
+/* ---- Entry watch: an Active signal is "running" only after price touches its entry, counted from the time it was given ---- */
+const EW_MT = 'https://mdanalyzer-e7564-default-rtdb.firebaseio.com/mtfeed/XAUUSD/';
+const EW_BIN = {XAUUSD:'https://fapi.binance.com/fapi/v1/klines?symbol=XAUUSDT', BTCUSD:'https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT'};
+const EW_PIP = {XAUUSD:0.1, BTCUSD:1};
+const ewState = (() => { try{ return JSON.parse(localStorage.getItem('entryWatch')) || {}; }catch(e){ return {}; } })();
+const ewPrice = {};
+const ewSave = () => { try{ localStorage.setItem('entryWatch', JSON.stringify(Object.fromEntries(Object.entries(ewState).slice(-100)))); }catch(e){} };
+/* s = {id, pid, dir (1 / -1), entry, tp1, from, filledAt} */
+function ewGet(s){
+  const key = [s.pid, s.dir, s.entry, s.from].join('|');
+  if(ewState[s.id]?.key !== key) ewState[s.id] = {key, upto:0};
+  if(s.filledAt) ewState[s.id].filledAt = s.filledAt;
+  return ewState[s.id];
+}
+/* candles [time, open, high, low, close] that reach back to `since`: the MT5 broker feed first, then Binance */
+async function ewRows(pid, since){
+  const json = async u => (await fetch(u, {cache:'no-store', signal:AbortSignal.timeout(9000)})).json();
+  if(pid === 'XAUUSD') try{
+    const live = await json(EW_MT + 'live.json');
+    if(live && (!live.open || Date.now() - live.ts < 6e5)) for(const tf of ['1m','5m','15m','1h']){
+      const j = await json(EW_MT + 'hist/' + tf + '.json'), rows = j && (j.rows || j.tf?.[tf]);
+      if(!rows?.length || +rows[0][0] > since) continue;
+      const all = new Map([...rows, ...(live.tf?.[tf] || [])].map(r => [+r[0], r]));
+      return [...all.values()].sort((a,b) => a[0] - b[0]);
+    }
+  }catch(e){ console.warn('entry watch MT5', e); }
+  const age = Date.now() - since, [iv, step] = age < 864e5 ? ['1m',6e4] : age < 432e6 ? ['5m',3e5] : age < 12096e5 ? ['15m',9e5] : ['1h',36e5];
+  const rows = await json(EW_BIN[pid] + '&interval=' + iv + '&limit=1500&startTime=' + (Math.floor(since / step) * step));
+  return Array.isArray(rows) ? rows : [];
+}
+function ewScan(s, w, rows){
+  for(let i = 0; i < rows.length && !w.filledAt && !w.missed; i++){
+    let [t, o, h, l, c] = rows[i].slice(0,5).map(Number);
+    if(t < s.from){ if(i !== rows.length - 1) continue; o = h = l = c; }   // candle the signal was given in: only the price now counts
+    else if(t < w.upto) continue;
+    if(w.fromAbove === undefined) w.fromAbove = o >= s.entry;
+    if(w.fromAbove ? l <= s.entry : h >= s.entry) w.filledAt = Math.max(t, s.from);
+    else if(s.tp1 && (s.dir > 0 ? h >= s.tp1 : l <= s.tp1)) w.missed = true;   // ran to TP1 without touching the entry
+    else if(t >= s.from) w.upto = t;
+  }
+}
+let ewBusy = false;
+async function ewTick(list){
+  if(ewBusy) return; ewBusy = true;
+  try{
+    for(const pid of new Set(list.map(s => s.pid))){
+      if(!EW_BIN[pid]) continue;
+      const mine = list.filter(s => s.pid === pid);
+      const since = Math.min(...mine.map(s => { const w = ewGet(s); return w.filledAt || w.missed ? Date.now() - 36e5 : w.upto || s.from; }));
+      try{
+        const rows = await ewRows(pid, since); if(!rows.length) continue;
+        ewPrice[pid] = +rows[rows.length-1][4];
+        mine.forEach(s => ewScan(s, ewGet(s), rows));
+      }catch(e){ console.warn('entry watch', e); }
+    }
+    ewSave();
+  }finally{ ewBusy = false; }
+}
+/* null = no price feed for this pair */
+function ewLabel(s){
+  if(!EW_BIN[s.pid]) return s.market === false ? {state:'waiting', text:'Waiting for entry'} : null;
+  const w = ewGet(s), p = ewPrice[s.pid];
+  if(w.missed && !w.filledAt) return {state:'missed', text:'Entry missed'};
+  if(!w.filledAt) return {state:'waiting', text:p ? 'Waiting for entry' : 'Checking entry…'};
+  const v = p ? (p - s.entry) * s.dir / EW_PIP[s.pid] : null;
+  return {state:'running', pips:v, text:'Running' + (v === null ? '' : ' ' + (v >= 0 ? '+' : '') + v.toFixed(1) + ' pips')};
+}
+const ewOf = s => ({id:s.id, pid:s.pid, dir:s.dir === 'BUY' ? 1 : -1, entry:s.entry, tp1:s.tp1, from:s.from || s.ms, market:s.market, filledAt:s.filledAt});
+function paintEw(){
+  document.querySelectorAll('[data-ew]').forEach(o => {
+    const s = sigDocs.find(x => x.id === o.dataset.ew), x = s && ewLabel(ewOf(s));
+    if(x) o.textContent = x.text;
+  });
+}
+let ewSeen = '';
+setInterval(async () => {
+  if(document.hidden || sigState !== 'live' || !isVipActive()) return;
+  const list = sigDocs.filter(s => s.st === 'active').map(ewOf);
+  if(!list.length) return;
+  await ewTick(list);
+  paintEw();
+  const now = list.map(s => s.id + (ewLabel(s)?.state || '')).join();
+  if(now !== ewSeen){ ewSeen = now; renderResults(); }
+}, 5000);
+
 /* ---- Signals ---- */
 const ST_LBL = {active:'Active', tp1:'TP1 Hit', tp2:'TP2 Hit', tp3:'TP3 Hit', tp4:'TP4 Hit', sl:'SL Hit', be:'BE Hit', closed:'Closed'};
 const ST_CLS = {active:'active', tp1:'tp', tp2:'tp', tp3:'tp', tp4:'tp', sl:'sl', be:'closed', closed:'closed'};
@@ -3894,7 +4010,7 @@ function sigNorm(id, d){
   dir = /BUY|LONG/.test(dir) ? 'BUY' : /SELL|SHORT/.test(dir) ? 'SELL' : (entry && stop ? (stop < entry ? 'BUY' : 'SELL') : 'BUY');
   const tf = String(g('timeframe','tf','interval'));
   return {id, pid, pair:known ? known[1] : (raw || '—'), dir, tf:tf ? tf.toUpperCase() : '', tfId:tfId(tf), entry, stop, tp1, tp2, tp3, tp4, tpHit,
-    st, ms:toMs(g('createdAt','publishedAt','timestamp')), notes:String(g('notes','note','comment') || ''),
+    st, ms:toMs(g('createdAt','publishedAt','timestamp')), from:toMs(d.entryAt) || toMs(g('createdAt','publishedAt','timestamp')), market:d.market, filledAt:d.market === true ? toMs(d.entryAt) || toMs(g('createdAt','publishedAt','timestamp')) : toMs(d.filledAt), notes:String(g('notes','note','comment') || ''),
     edAt:toMs(d.editedAt), edFields:Array.isArray(d.editedFields) ? d.editedFields : []};
 }
 function startSignals(){
@@ -3951,6 +4067,7 @@ function sigCard(s, vip){
   if(edAt) top.append(el('span','sedit','Signal Edited'));
   const tpThenBe = s.st === 'be' && s.tpHit;
   top.append(el('span','sst ' + (tpThenBe ? 'tp' : ST_CLS[s.st]), tpThenBe ? 'TP' + s.tpHit + ' Hit' : (s.tpHit && s.st === 'sl' ? 'TP' + s.tpHit + ' Hit · ' : '') + ST_LBL[s.st]));
+  if(s.st === 'active'){ const x = ewLabel(ewOf(s)); if(x){ top.lastChild.textContent = x.text; top.lastChild.dataset.ew = s.id; } }
   const lv = el('div','lvls');
   const mk = (k, v, cls) => { const d = el('div','lvl ' + cls + (vip ? '' : ' lock')); d.append(el('span','',k), el('b','', vip ? fv(v, s.pid) : '••••')); return d; };
   lv.append(mk('Entry', s.entry, ''), mk('Stop loss', s.stop, 'sl'), mk('TP1', s.tp1, 'tp'));
@@ -4087,7 +4204,7 @@ function syncLoadedSignal(s){
 function reconcileLoadedSignal(){
   if(!loadedSigId || !trade || sigPending || sigState !== 'live' || !isVipActive()) return;
   const s = sigDocs.find(x => x.id === loadedSigId); if(!s) return;
-  if(s.pid === PID && s.entry === trade.entry && s.stop === trade.stop && s.tp1 === trade.tp1 && (s.tp2 || 0) === (trade.tp2 || 0) && (s.tp3 || 0) === (trade.tp3 || 0) && (s.tp4 || 0) === (trade.tp4 || 0) && (!s.ms || trade.placed === s.ms)) return;
+  if(s.pid === PID && s.entry === trade.entry && s.stop === trade.stop && s.tp1 === trade.tp1 && (s.tp2 || 0) === (trade.tp2 || 0) && (s.tp3 || 0) === (trade.tp3 || 0) && (s.tp4 || 0) === (trade.tp4 || 0) && (!s.ms || trade.placed === s.ms) && (!trade.from || trade.from === s.from)) return;
   if(syncLoadedSignal(s)) toast('Signal Edited: ' + s.pair + ' ' + s.dir + ' · chart levels updated', 6000);
 }
 function onSigEdits(snap, prev){
@@ -4168,8 +4285,8 @@ function simSignal(raw){
   let k = candles.length - 1;
   if(s.ms) for(let i = candles.length-1; i >= 0; i--) if(candles[i].t <= s.ms){ k = i; break; }
   const pip = pipOf(PID), ref = candles[k];
-  const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry, pip, mods:s.mods, placed:s.ms};
-  t.fillAt = knownFill(t);
+  const t = {entry:s.entry, stop:s.stop, tp1:s.tp1, tp2:s.tp2, tp3:s.tp3, tp4:s.tp4, dir:side.dir, status:'pending', fromAbove:ref.c >= s.entry, pip, mods:s.mods, placed:s.ms, from:raw.from, market:raw.market};
+  t.fillAt = raw.filledAt || knownFill(t);
   stepStart(t, ref, s.ms);
   let mfe = 0;
   for(let i = k+1; i < candles.length && !isFinal(t); i++){
@@ -4285,7 +4402,7 @@ var resDocs = [], unsubRes = null, resState = 'idle', resErr = '', resFilter = '
 var overrides = {}, unsubOv = null;   // admin corrections (resultOverrides), always shown with the original and the reason
 function corrected(x, key){
   const o = overrides[key];
-  if(!o || !o.active || x.status === 'running') return x;
+  if(!o || !o.active || x.status === 'running' || x.status === 'waiting') return x;
   const y = {...x}, changes = [];
   const names = {pair:'Pair', direction:'Direction', timeframe:'Timeframe', entry:'Entry', stopLoss:'Stop loss', tp1:'TP1', tp2:'TP2', tp3:'TP3', tp4:'TP4'};
   for(const [k, v] of Object.entries(o.fields || {})){
@@ -4302,14 +4419,14 @@ function corrected(x, key){
   y.note = 'Corrected by admin: ' + changes.join(', ') + '. Reason: ' + o.reason;
   return y;
 }
-const RES_LBL = {review:'Under review', running:'Running', tp:'TP1 hit ✔', tp2:'TP2 hit ✔', tp3:'TP3 hit ✔', tp1sl:'TP1 hit, then stop', tp2sl:'TP2 hit, then stop', tp1be:'TP1 hit ✔', tp2be:'TP2 hit ✔',
+const RES_LBL = {waiting:'Waiting for entry', review:'Under review', running:'Running', tp:'TP1 hit ✔', tp2:'TP2 hit ✔', tp3:'TP3 hit ✔', tp1sl:'TP1 hit, then stop', tp2sl:'TP2 hit, then stop', tp1be:'TP1 hit ✔', tp2be:'TP2 hit ✔',
   tp4:'TP4 hit ✔', tp3sl:'TP3 hit, then stop', tp3be:'TP3 hit ✔', sl:'SL hit', be:'BE hit', missed:'Entry missed', expired:'Expired'};
 function resLabel(st){ return RES_LBL[st] || 'Closed'; }
 function resCat(st){ return st === 'review' ? 'review' : st === 'closed' ? 'expired' : st === 'missed' ? 'missed' : st === 'sl' ? 'sl' : st === 'be' ? 'be' : /^tp/.test(st) ? 'tp' : st === 'expired' ? 'expired' : 'running'; }
 /* team signals: how each one ended, keeping the highest TP it reached */
 function adminItems(){
   return sigDocs.map(s => {
-    const n = s.tpHit, status = s.st === 'active' ? 'running' : s.st === 'be' ? (n ? 'tp'+n+'be' : 'be') : s.st === 'sl' ? (n ? 'tp'+n+'sl' : 'sl') : n ? (n === 1 ? 'tp' : 'tp'+n) : 'closed';
+    const n = s.tpHit, ew = s.st === 'active' ? ewLabel(ewOf(s))?.state : '', status = s.st === 'active' ? ew || 'running' : s.st === 'be' ? (n ? 'tp'+n+'be' : 'be') : s.st === 'sl' ? (n ? 'tp'+n+'sl' : 'sl') : n ? (n === 1 ? 'tp' : 'tp'+n) : 'closed';
     return corrected({...s, status, createdMs:s.ms, doneAt:s.st === 'active' ? 0 : s.edAt}, s.id);
   }).sort((x, y) => y.createdMs - x.createdMs);
 }
@@ -4417,7 +4534,7 @@ function renderResults(){
   }
   if(state === 'error') return list.replaceChildren(el('div', 'sigempty', error));
   if(state !== 'live') return list.replaceChildren(el('div', 'sigempty', 'Loading results…'));
-  const shown = (resFilter === 'all' ? items : items.filter(x => resMatch(x, resFilter))).filter(x => x.status !== 'running');   // open signals are not results yet
+  const shown = (resFilter === 'all' ? items : items.filter(x => resMatch(x, resFilter))).filter(x => x.status !== 'running' && x.status !== 'waiting');   // open signals are not results yet
   if(!shown.length) return list.replaceChildren(el('div', 'sigempty', items.length ? 'No signals in this category yet.' : resSpan ? 'No signals in this period.' : resDay ? 'No signals on this date.' : admin ? 'No team signals yet.' : 'No signals yet. Results appear here once members generate signals with Auto Analyze.'));
   list.replaceChildren(...shown.map(resCard));
 }
@@ -5167,7 +5284,7 @@ setInterval(paintFeed, 5000);
     const sg = sharedSig && sharedSig.pid === PID && sharedSig.createdMs === trade.placed ? sharedSig : null;
     const base = sg ? autoBase(sg) : trade;
     const start = {entry:base.entry, stop:sg ? base.stop : (trade.stop0 || trade.stop), tp1:base.tp1, tp2:base.tp2, tp3:base.tp3, tp4:base.tp4,
-      dir:trade.dir, placed:trade.placed, fillAt:trade.fillAt, fromAbove:trade.fromAbove, status:'pending', pip:trade.pip || pipOf(PID), mods:(trade.mods || []).slice()};
+      dir:trade.dir, placed:trade.placed, from:trade.from, market:trade.market, fillAt:trade.fillAt, fromAbove:trade.fromAbove, status:'pending', pip:trade.pip || pipOf(PID), mods:(trade.mods || []).slice()};
     // states[n] = the trade after candle k+n has closed
     const sim = {...start}, states = [];
     for(let i = k; i < all.length; i++){
